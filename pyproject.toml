@@ -1,0 +1,61 @@
+[project]
+name = "comet-wifi"
+version = "1.0.0"
+description = "Home Assistant custom integration for the Comet WiFi thermostat device"
+readme = "README.md"
+requires-python = ">=3.14"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Constantin Wenger", email = "constantin.wenger@googlemail.com" }
+]
+keywords = ["home-assistant", "homeassistant", "integration", "comet-wifi"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Home Assistant",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+
+[tool.ruff.lint]
+# Home Assistant Core matching rulesets
+select = [
+    "B",   # flake8-bugbear (catches design bugs)
+    "C4",  # flake8-comprehensions (better lists/dicts)
+    "D",   # pydocstyle (docstring checks)
+    "E",   # pycodestyle errors
+    "F",   # pyflakes (variables, imports)
+    "I",   # isort (automatically sorts your imports)
+    "SIM", # flake8-simplify (suggests cleaner code)
+    "UP",  # pyupgrade (forces modern python syntax)
+    "W",   # pycodestyle warnings
+]
+
+ignore = [
+    "D203", # One blank line before class (conflicts with D211)
+    "D213", # Multi-line docstring summary should start at the second line
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+addopts = "--strict-markers --cov=custom_components.comet_wifi"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.15",
+    "pytest>=8.0",
+    "pytest-cov>=6.0",
+    "pytest-homeassistant-custom-component>=0.13.316",
+    "ruff>=0.11",
+]
