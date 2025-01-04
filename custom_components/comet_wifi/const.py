@@ -1,0 +1,212 @@
+"""Constants for the Eurotronic Comet Wi-Fi integration."""
+
+from datetime import timedelta
+
+DOMAIN = "comet_wifi"
+
+# Topic topology namespaces
+NAMESPACE_SET = "S"
+NAMESPACE_VALUE = "V"
+
+# Topic suffix constants
+TOPIC_TARGET_TEMP = "A0"
+TOPIC_CURRENT_TEMP = "A1"
+TOPIC_TEMP_OFFSET = "A2"
+TOPIC_SETTINGS_MASK = "A3"
+TOPIC_WINDOW_CONFIG = "A5"
+TOPIC_HARDWARE_CONFIG = "A6"
+TOPIC_SCHEDULE_START = "A8"
+TOPIC_SCHEDULE_END = "AE"
+TOPIC_RSSI = "B3"
+TOPIC_SYNC = "AF"
+TOPIC_OPERATING_MODE = "BD"
+
+# MQTT discovery and broadcast parameters
+DISCOVERY_TOPIC_WILDCARD = "02/+/+/V/#"
+BROADCAST_DEVICE_ID = "FFFFFFFF"
+BROADCAST_MAC = "000000000004"
+BROADCAST_TIME_TOPIC = "02/FFFFFFFF/000000000004/T/B7"
+
+# Presets matching topic BD
+PRESET_NORMAL = "Normal"
+PRESET_WINDOW_OPEN = "Window Open"
+PRESET_CALIBRATION = "Calibration"
+
+PAYLOAD_PRESET_NORMAL = "#0000"
+PAYLOAD_PRESET_WINDOW_OPEN = "#0010"
+PAYLOAD_PRESET_CALIBRATION = "#0006"
+
+# Individual Register Sync Bitmasks (AF)
+SYNC_MASK_A0 = 0x01000000  # Target Temperature
+SYNC_MASK_A1 = 0x02000000  # Current Room Temperature
+SYNC_MASK_A2 = 0x04000000  # Temperature Calibration Offset
+SYNC_MASK_A3 = 0x08000000  # Device Settings Mask
+SYNC_MASK_A4 = 0x10000000  # Device Internal Local Clock
+SYNC_MASK_A5 = 0x20000000  # Window Config
+SYNC_MASK_A6 = 0x40000000  # Battery Voltage
+SYNC_MASK_A7 = 0x80000000  # Holiday Configuration
+SYNC_MASK_A8 = 0x00010000  # Monday heating schedule
+SYNC_MASK_A9 = 0x00020000  # Tuesday heating schedule
+SYNC_MASK_AA = 0x00040000  # Wednesday heating schedule
+SYNC_MASK_AB = 0x00080000  # Thursday heating schedule
+SYNC_MASK_AC = 0x00100000  # Friday heating schedule
+SYNC_MASK_AD = 0x00200000  # Saturday heating schedule
+SYNC_MASK_AE = 0x00400000  # Sunday heating schedule
+SYNC_MASK_AF = 0x00800000  # Sync/Ack Heartbeat Status
+SYNC_MASK_B0 = 0x00000100  # UUID/Cloud account ID
+SYNC_MASK_B1 = 0x00000200  # Firmware Name string
+SYNC_MASK_B2 = 0x00000400  # Firmware Version number
+SYNC_MASK_B3 = 0x00000800  # WiFi RSSI Signal strength
+SYNC_MASK_B4 = 0x00001000  # Connection status/uptime
+SYNC_MASK_B5 = 0x00002000  # Status byte
+SYNC_MASK_B6 = 0x00004000  # Local IP Config Address
+SYNC_MASK_B7 = 0x00008000  # WiFi status flag
+SYNC_MASK_BA = 0x00000004  # Wi-Fi MAC Address
+SYNC_MASK_BB = 0x00000008  # Status flag
+SYNC_MASK_BC = 0x00000010  # Config byte
+SYNC_MASK_BD = 0x00000020  # Operating Mode
+SYNC_MASK_BE = 0x00000040  # Sensor info
+SYNC_MASK_BF = 0x00000080  # Wi-Fi AP Security capabilities
+
+# Calculated/combined bitmasks as integers
+SYNC_TEMP_MODE = SYNC_MASK_A0 | SYNC_MASK_BD
+SYNC_SETTINGS = SYNC_MASK_A3
+SYNC_WINDOW_CONFIG = SYNC_MASK_A5
+SYNC_OFFSET = SYNC_MASK_A2
+SYNC_ALL = (
+    SYNC_MASK_A0
+    | SYNC_MASK_A1
+    | SYNC_MASK_A2
+    | SYNC_MASK_A3
+    | SYNC_MASK_A4
+    | SYNC_MASK_A5
+    | SYNC_MASK_A6
+    | SYNC_MASK_A7
+    | SYNC_MASK_A8
+    | SYNC_MASK_A9
+    | SYNC_MASK_AA
+    | SYNC_MASK_AB
+    | SYNC_MASK_AC
+    | SYNC_MASK_AD
+    | SYNC_MASK_AE
+    | SYNC_MASK_AF
+    | SYNC_MASK_B0
+    | SYNC_MASK_B1
+    | SYNC_MASK_B2
+    | SYNC_MASK_B3
+    | SYNC_MASK_B4
+    | SYNC_MASK_B5
+    | SYNC_MASK_B6
+    | SYNC_MASK_B7
+    | SYNC_MASK_BA
+    | SYNC_MASK_BB
+    | SYNC_MASK_BC
+    | SYNC_MASK_BD
+    | SYNC_MASK_BE
+    | SYNC_MASK_BF
+)
+
+# Time Sync Broadcast Modes & Configs
+TIME_SYNC_LOCAL = "local"
+TIME_SYNC_UTC = "utc"
+TIME_SYNC_UTC_12 = "utc-12"
+DEFAULT_TIME_SYNC_MODE = "local"
+TIME_SYNC_INTERVAL = timedelta(hours=1)
+
+# Weekly Heating Schedule calculations
+#
+# Protocol encoding (per register A8..AE, one register per weekday Mon-Sun):
+#   Each setpoint occupies 2 bytes: [slot_byte][temp_byte]
+#   Only setpoints with a temperature assigned are included; empty days send bare '#'.
+#
+#   slot_byte  = day_of_week * SLOTS_PER_DAY + time_minutes // SLOT_DURATION_MINUTES
+#                where Monday=0 … Sunday=6
+#
+#   temp_byte  = (sub_slot_bits << 6) | int(celsius * 2)
+#                sub_slot_bits = (time_minutes % SLOT_DURATION_MINUTES) // SUB_SLOT_MINUTES
+#                encodes the remaining 0/10/20/30-minute offset as 2 bits (0b00..0b11)
+#
+# Example: Tuesday 10:20 20.5 °C
+#   slot_byte = 1*36 + (620//40) = 36+15 = 51 = 0x33
+#   sub_slot  = (620%40)//10 = 2  → bits = 0b10 → 0x80
+#   temp_byte = 0x80 | (41) = 0x80 | 0x29 = 0xA9
+DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+SCHEDULE_TOPICS = ["A8", "A9", "AA", "AB", "AC", "AD", "AE"]
+MAX_SCHEDULE_SETPOINTS_PER_DAY = 9
+SLOTS_PER_DAY = 36  # time slots per day (24*60 / 40 = 36)
+SLOT_DURATION_MINUTES = 40  # duration of each base slot in minutes
+SUB_SLOT_MINUTES = 10  # resolution of the sub-slot offset in minutes
+SUB_SLOT_SHIFT = 6  # bit position of the 2-bit sub-slot field in temp_byte
+TEMP_BYTE_SUB_SLOT_MASK = 0b1100_0000  # bits 7:6 carry the sub-slot offset
+TEMP_BYTE_VALUE_MASK = 0b0011_1111  # bits 5:0 carry the raw temperature value
+
+# Settings bits mappings for A3 (16-bit big-endian telemetry)
+BIT_TIMECHANGE = 0b0000_0001_0000_0000  # Bit 8 in state (0x0100)
+BIT_ROTATE = 0b0000_0010_0000_0000  # Bit 9 in state (0x0200)
+BIT_LOCK = 0b0000_0100_0000_0000  # Bit 10 in state (0x0400)
+BIT_LOCK_PLUS = 0b0000_1000_0000_0000  # Bit 11 in state (0x0800)
+BIT_SCHEDULE = 0b0010_0000_0000_0000  # Bit 13 in state (0x2000)
+
+# Settings commands mask byte positions (command format payload)
+CMD_BIT_TIMECHANGE = 0b0000_0001  # Bit 0 (0x01)
+CMD_BIT_ROTATE = 0b0000_0010  # Bit 1 (0x02)
+CMD_BIT_LOCK = 0b0000_0100  # Bit 2 (0x04)
+CMD_BIT_LOCK_PLUS = 0b0000_1000  # Bit 3 (0x08)
+CMD_BIT_SCHEDULE = 0b0010_0000  # Bit 5 (0x20)
+
+# Settings Command Payloads
+PAYLOAD_LOCK_ON = "#0408000000"
+PAYLOAD_LOCK_OFF = "#0004000000"
+PAYLOAD_LOCK_PLUS_ON = "#0804000000"
+PAYLOAD_LOCK_PLUS_OFF = "#0008000000"
+PAYLOAD_ROTATE_ON = "#0200000000"
+PAYLOAD_ROTATE_OFF = "#0002000000"
+PAYLOAD_TIMECHANGE_ON = "#0100000000"
+PAYLOAD_TIMECHANGE_OFF = "#0001000000"
+PAYLOAD_SCHEDULE_ON = "#0020000000"
+PAYLOAD_SCHEDULE_OFF = "#2000000000"
+
+# Operating Mode (BD) Numeric Code Values
+VAL_MODE_NORMAL = 0x0000
+VAL_MODE_WINDOW_OPEN = 0x0010
+VAL_MODE_CALIBRATION_CMD = 0x0006
+VAL_MODE_CALIBRATION_PHASE = 0x0007
+VAL_MODE_KEYLOCK_ACTIVE = 0x0040
+
+# Window Detection Sensitivity Config Options
+SENSITIVITY_VERY_SENSITIVE = "04"
+SENSITIVITY_MIDDLE = "08"
+SENSITIVITY_INSENSITIVE = "0C"
+SENSITIVITY_OFF = "80"
+
+SENSITIVITY_OPTIONS = ["Very Sensitive", "Middle", "Insensitive", "Off"]
+SENSITIVITY_MAP = {
+    SENSITIVITY_VERY_SENSITIVE: "Very Sensitive",
+    SENSITIVITY_MIDDLE: "Middle",
+    SENSITIVITY_INSENSITIVE: "Insensitive",
+    SENSITIVITY_OFF: "Off",
+}
+REVERSE_SENSITIVITY_MAP = {v: k for k, v in SENSITIVITY_MAP.items()}
+DEFAULT_SENSITIVITY = "Middle"
+DEFAULT_WINDOW_DURATION = 30
+
+# Physical Device Limits & Range Constants
+MIN_TEMP = 7.5
+MAX_TEMP = 28.5
+DEFAULT_TARGET_TEMP = 20.0
+TARGET_TEMP_STEP = 0.5
+
+MIN_TEMP_OFFSET = -5.0
+MAX_TEMP_OFFSET = 5.0
+STEP_TEMP_OFFSET = 0.5
+
+MIN_WINDOW_DURATION = 10.0
+MAX_WINDOW_DURATION = 60.0
+STEP_WINDOW_DURATION = 1.0
+
+BATTERY_MIN_VOLTAGE = 2.5
+BATTERY_MAX_VOLTAGE = 3.0
+
+# Connectivity & Device Tracker Configuration
+OFFLINE_TIMEOUT = timedelta(hours=12)
+OFFLINE_CHECK_INTERVAL = timedelta(minutes=15)

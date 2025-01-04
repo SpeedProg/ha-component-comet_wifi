@@ -1,0 +1,399 @@
+"""Tests for the Eurotronic Comet Wi-Fi 32-bit register-to-bit sync mechanism."""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+import pytest
+
+from homeassistant.components.mqtt import ReceiveMessage
+from homeassistant.config_entries import ConfigEntry
+
+from comet_wifi.const import (
+    SYNC_TEMP_MODE,
+    SYNC_SETTINGS,
+    SYNC_WINDOW_CONFIG,
+    SYNC_OFFSET,
+    SYNC_ALL,
+)
+from comet_wifi.climate import CometWifiClimate
+from comet_wifi.number import CometWifiTempOffset, CometWifiWindowDuration
+from comet_wifi.select import CometWifiWindowSensitivity
+from comet_wifi.switch import CometWifiSwitch
+from comet_wifi import async_setup_entry
+
+
+@pytest.mark.asyncio
+async def test_climate_target_temp_sync() -> None:
+    """Test that setting target temperature publishes SYNC_TEMP_MODE formatted payload."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    climate = CometWifiClimate(
+        hass=hass,
+        entry=entry,
+        device_id="test_device",
+        mac="001122334455",
+        name="Test Thermostat",
+    )
+
+    with patch("comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        # Happy Path: Set target temperature
+        await climate.async_set_temperature(temperature=21.5)
+
+        # Expected target temp: 21.5 * 2 = 43 -> 2B in hex
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/A0",
+            "#2B",
+            qos=1,
+        )
+        # Expected sync: SYNC_TEMP_MODE formatted
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_TEMP_MODE:08X}",
+            qos=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_climate_preset_mode_sync() -> None:
+    """Test that setting preset mode publishes SYNC_TEMP_MODE formatted payload."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    climate = CometWifiClimate(
+        hass=hass,
+        entry=entry,
+        device_id="test_device",
+        mac="001122334455",
+        name="Test Thermostat",
+    )
+
+    with patch("comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        # Happy Path: Set preset mode to Window Open
+        await climate.async_set_preset_mode("Window Open")
+
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/BD",
+            "#0010",
+            qos=1,
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_TEMP_MODE:08X}",
+            qos=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_temp_offset_sync() -> None:
+    """Test that setting calibration offset publishes SYNC_OFFSET formatted payload."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    offset = CometWifiTempOffset(
+        hass=hass,
+        entry=entry,
+        device_id="test_device",
+        mac="001122334455",
+        name="Test Thermostat",
+    )
+
+    with patch("comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        # Happy Path: Set offset to +1.5 C (3 = 03)
+        await offset.async_set_native_value(1.5)
+
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/A2",
+            "#03",
+            qos=1,
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_OFFSET:08X}",
+            qos=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_window_duration_sync() -> None:
+    """Test that setting window open duration publishes SYNC_WINDOW_CONFIG formatted payload."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    duration = CometWifiWindowDuration(
+        hass=hass,
+        entry=entry,
+        device_id="test_device",
+        mac="001122334455",
+        name="Test Thermostat",
+    )
+
+    # Use default sensitivity cached: Middle -> 08
+    with patch("comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        # Happy Path: Set duration to 45 minutes (0x2D)
+        await duration.async_set_native_value(45.0)
+
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/A5",
+            "#082D",
+            qos=1,
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_WINDOW_CONFIG:08X}",
+            qos=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_window_sensitivity_sync() -> None:
+    """Test that setting window open sensitivity publishes SYNC_WINDOW_CONFIG formatted payload."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    sensitivity = CometWifiWindowSensitivity(
+        hass=hass,
+        entry=entry,
+        device_id="test_device",
+        mac="001122334455",
+        name="Test Thermostat",
+    )
+
+    # Use default duration cached: 30 minutes -> 1E
+    with patch("comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        # Happy Path: Set sensitivity to Insensitive (0C)
+        await sensitivity.async_select_option("Insensitive")
+
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/A5",
+            "#0C1E",
+            qos=1,
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_WINDOW_CONFIG:08X}",
+            qos=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_switch_toggle_sync() -> None:
+    """Test that toggling switch publishes SYNC_SETTINGS formatted payload."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    switch = CometWifiSwitch(
+        hass=hass,
+        entry=entry,
+        device_id="test_device",
+        mac="001122334455",
+        name="Test Thermostat",
+        entity_name="Child Lock",
+        key="lock",
+        bitmask=0x0400,
+        on_payload="#0408000000",
+        off_payload="#0004000000",
+    )
+
+    with patch("comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        # Happy Path: Turn switch ON
+        await switch.async_turn_on()
+
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/A3",
+            "#0408000000",
+            qos=1,
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_SETTINGS:08X}",
+            qos=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_startup_and_force_refresh_sync() -> None:
+    """Test that config entry setup and force_refresh service publish SYNC_ALL formatted payload."""
+    hass = MagicMock()
+    hass.data = {}
+    hass.services = MagicMock()
+    hass.services.has_service = MagicMock(return_value=False)
+    hass.config_entries = MagicMock()
+    hass.config_entries.async_forward_entry_setups = AsyncMock()
+
+    entry = MagicMock(spec=ConfigEntry)
+    entry.entry_id = "test_entry"
+    entry.data = {
+        "device_id": "test_device",
+        "mac_address": "001122334455",
+        "name": "Test Thermostat",
+    }
+    entry.options = {}
+
+    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+
+        # Happy Path: Config entry setup
+        await async_setup_entry(hass, entry)
+
+        # Verify startup sync publishes SYNC_ALL
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_ALL:08X}",
+            qos=1,
+        )
+
+        # Retrieve registered force_refresh service callback
+        service_calls = hass.services.async_register.call_args_list
+        force_refresh_call = None
+        for call in service_calls:
+            if call[0][1] == "force_refresh":
+                force_refresh_call = call[0][2]
+                break
+
+        assert force_refresh_call is not None
+
+        # Simulate force refresh service call
+        mock_publish.reset_mock()
+        service_call_obj = MagicMock()
+        service_call_obj.data = {"entity_id": "climate.test_thermostat"}
+
+        with patch("comet_wifi._async_get_device_info", return_value=("test_device", "001122334455")):
+            await force_refresh_call(service_call_obj)
+
+        mock_publish.assert_called_once_with(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_ALL:08X}",
+            qos=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_comm_test_boot_sync() -> None:
+    """Test that boot #COMM-TEST payload triggers a delayed SYNC_ALL sync."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    climate = CometWifiClimate(
+        hass=hass,
+        entry=entry,
+        device_id="test_device",
+        mac="001122334455",
+        name="Test Thermostat",
+    )
+
+    subscribe_callback = None
+
+    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal subscribe_callback
+        if topic == "02/test_device/001122334455/S/XX":
+            subscribe_callback = callback_func
+        return MagicMock()
+
+    with patch("comet_wifi.climate.mqtt.async_subscribe", side_effect=mock_subscribe):
+        await climate.async_added_to_hass()
+
+    assert subscribe_callback is not None
+
+    msg = ReceiveMessage(
+        topic="02/test_device/001122334455/S/XX",
+        payload=b"COMM-TEST",
+        qos=0,
+        retain=False,
+        subscribed_topic="02/test_device/001122334455/S/XX",
+        timestamp=0.0,
+    )
+
+    with patch("comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock) as mock_publish, \
+         patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+        
+        # Trigger boot callback
+        subscribe_callback(msg)
+
+        # Retrieve and await the task created by async_create_task
+        created_task = hass.async_create_task.call_args[0][0]
+        await created_task
+
+        # Verify it slept for 5 seconds
+        mock_sleep.assert_called_once_with(5)
+
+        # Verify it published SYNC_ALL
+        mock_publish.assert_called_once_with(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_ALL:08X}",
+            qos=1,
+        )
+
+
+@pytest.mark.asyncio
+async def test_set_schedule_sync() -> None:
+    """Test that set_schedule service publishes the schedule and triggers targeted daily sync."""
+    hass = MagicMock()
+    hass.data = {}
+    hass.services = MagicMock()
+    hass.services.has_service = MagicMock(return_value=False)
+    hass.config_entries = MagicMock()
+    hass.config_entries.async_forward_entry_setups = AsyncMock()
+
+    entry = MagicMock(spec=ConfigEntry)
+    entry.entry_id = "test_entry"
+    entry.data = {
+        "device_id": "test_device",
+        "mac_address": "001122334455",
+        "name": "Test Thermostat",
+    }
+    entry.options = {}
+
+    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        await async_setup_entry(hass, entry)
+
+        # Retrieve registered set_schedule service callback
+        service_calls = hass.services.async_register.call_args_list
+        set_schedule_call = None
+        for call in service_calls:
+            if call[0][1] == "set_schedule":
+                set_schedule_call = call[0][2]
+                break
+
+        assert set_schedule_call is not None
+
+        # Simulate set_schedule service call for Tuesday (index 1 -> 0x00020000)
+        from datetime import time
+        mock_publish.reset_mock()
+        service_call_obj = MagicMock()
+        service_call_obj.data = {
+            "entity_id": "climate.test_thermostat",
+            "day": "tuesday",
+            "setpoints": [
+                {"time": time(10, 20), "temperature": 20.5}
+            ]
+        }
+
+        with patch("comet_wifi._async_get_device_info", return_value=("test_device", "001122334455")):
+            await set_schedule_call(service_call_obj)
+
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/A9",
+            "#33A9",
+            qos=1,
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            "#00020000",
+            qos=1,
+        )
+

@@ -1,0 +1,235 @@
+"""Support for Eurotronic Comet Wi-Fi Number entities."""
+
+from __future__ import annotations
+
+import logging
+
+from homeassistant.components import mqtt
+from homeassistant.components.mqtt import ReceiveMessage
+from homeassistant.components.number import NumberEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfTime
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import (
+    DEFAULT_SENSITIVITY,
+    DOMAIN,
+    MAX_TEMP_OFFSET,
+    MAX_WINDOW_DURATION,
+    MIN_TEMP_OFFSET,
+    MIN_WINDOW_DURATION,
+    NAMESPACE_SET,
+    REVERSE_SENSITIVITY_MAP,
+    SENSITIVITY_MIDDLE,
+    STEP_TEMP_OFFSET,
+    STEP_WINDOW_DURATION,
+    SYNC_OFFSET,
+    SYNC_WINDOW_CONFIG,
+    TOPIC_SYNC,
+    TOPIC_TEMP_OFFSET,
+    TOPIC_WINDOW_CONFIG,
+)
+from .helpers import decode_payload, make_topic
+
+_LOGGER = logging.getLogger(__name__)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the Number entities."""
+    device_id = config_entry.data["device_id"]
+    mac = config_entry.data["mac_address"]
+    name = config_entry.data["name"]
+
+    async_add_entities(
+        [
+            CometWifiTempOffset(hass, config_entry, device_id, mac, name),
+            CometWifiWindowDuration(hass, config_entry, device_id, mac, name),
+        ]
+    )
+
+
+class CometWifiTempOffset(NumberEntity):
+    """Temperature Calibration Offset entity (-5.0°C to +5.0°C)."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Temperature Offset"
+    _attr_native_min_value = MIN_TEMP_OFFSET
+    _attr_native_max_value = MAX_TEMP_OFFSET
+    _attr_native_step = STEP_TEMP_OFFSET
+    _attr_native_unit_of_measurement = "°C"
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the temp offset entity."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_temp_offset"
+        self._device_name = name
+
+        self._native_value: float | None = 0.0
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to Temp Offset topic."""
+
+        @callback
+        def async_offset_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            try:
+                val = int(payload, 16)
+                # Two's complement conversion
+                if val >= 128:
+                    val -= 256
+                self._native_value = val / 2.0
+                self.async_write_ha_state()
+            except ValueError:
+                _LOGGER.error("Invalid offset payload: %s", msg.payload)
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, "+", TOPIC_TEMP_OFFSET),
+                async_offset_received,
+            )
+        )
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Set new offset value."""
+        value = round(value * 2) / 2.0  # Align to step
+        # Convert to signed 8-bit hex
+        val_int = int(value * 2.0)
+        if val_int < 0:
+            val_int += 256
+        payload = f"#{val_int:02X}"
+
+        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_TEMP_OFFSET)
+        _LOGGER.info("Setting temperature offset on %s: %s", topic, payload)
+        await mqtt.async_publish(self.hass, topic, payload, qos=1)
+
+        # Use SYNC_OFFSET for setting commands
+        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_OFFSET:08X}", qos=1)
+
+
+class CometWifiWindowDuration(NumberEntity):
+    """Window Open Duration configuration (10 to 60 minutes).
+
+    This entity subscribes to the same A5 topic as CometWifiWindowSensitivity and
+    caches the last-known sensitivity byte so it can construct a valid combined
+    payload without coupling to the sibling entity via a magic entity-ID string.
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "Window Open Duration"
+    _attr_native_min_value = MIN_WINDOW_DURATION
+    _attr_native_max_value = MAX_WINDOW_DURATION
+    _attr_native_step = STEP_WINDOW_DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the duration slider."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_window_duration"
+        self._device_name = name
+
+        self._native_value: float | None = None
+        # Cache the last-seen sensitivity byte to include it when writing duration.
+        # Defaults to SENSITIVITY_MIDDLE so writes are safe before a telemetry message arrives.
+        self._sensitivity_byte: str = REVERSE_SENSITIVITY_MAP.get(DEFAULT_SENSITIVITY, SENSITIVITY_MIDDLE)
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to Window Open Config topic."""
+
+        @callback
+        def async_config_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            if len(payload) >= 4:
+                try:
+                    # Parse both fields so writes stay consistent without querying sibling entity
+                    self._sensitivity_byte = payload[0:2]
+                    self._native_value = float(int(payload[2:4], 16))
+                    self.async_write_ha_state()
+                except ValueError:
+                    _LOGGER.error("Invalid window config duration payload: %s", msg.payload)
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, "+", TOPIC_WINDOW_CONFIG),
+                async_config_received,
+            )
+        )
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Set new window open duration."""
+        duration_minutes = int(value)
+        dur_byte = f"{duration_minutes:02X}"
+        # Use cached sensitivity byte — avoids magic entity-ID lookup on sibling entity
+        payload = f"#{self._sensitivity_byte}{dur_byte}"
+
+        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG)
+        _LOGGER.info("Setting window open duration on %s: %s", topic, payload)
+        await mqtt.async_publish(self.hass, topic, payload, qos=1)
+
+        # Use SYNC_WINDOW_CONFIG for setting commands
+        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_WINDOW_CONFIG:08X}", qos=1)

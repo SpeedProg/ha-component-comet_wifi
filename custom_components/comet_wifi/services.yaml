@@ -1,0 +1,67 @@
+set_schedule:
+  name: Set heating schedule
+  description: Sets the weekly heating schedule for the thermostat.
+  fields:
+    entity_id:
+      name: Target Entity
+      description: The Comet Wi-Fi Climate entity to apply the schedule to.
+      required: true
+      selector:
+        entity:
+          domain: climate
+    day:
+      name: Day of week
+      description: The day of the week to set the schedule for.
+      required: true
+      selector:
+        select:
+          options:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+            - sunday
+    setpoints:
+      name: Setpoints
+      description: List of setpoints. Mon-Fri supports up to 2 setpoints, Sat-Sun supports up to 3. E.g. [{"time": "06:00", "temperature": 21.5, "comfort_mode": true}]
+      required: true
+      selector:
+        object:
+
+force_refresh:
+  name: Force refresh
+  description: Triggers an immediate query to retrieve settings from the thermostat.
+  fields:
+    entity_id:
+      name: Target Entity
+      description: The Comet Wi-Fi Climate entity to refresh.
+      required: true
+      selector:
+        entity:
+          domain: climate
+
+send_raw_command:
+  name: Send raw command
+  description: Publishes a custom command payload to a specific write topic suffix.
+  fields:
+    entity_id:
+      name: Target Entity
+      description: The Comet Wi-Fi Climate entity to target.
+      required: true
+      selector:
+        entity:
+          domain: climate
+    suffix:
+      name: Topic Suffix
+      description: The topic suffix to write to (e.g. A0, A3).
+      required: true
+      selector:
+        text:
+    payload:
+      name: Payload
+      description: The hex payload value, with or without leading # (e.g. 2A, #2A).
+      required: true
+      selector:
+        text:

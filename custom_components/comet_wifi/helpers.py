@@ -1,0 +1,32 @@
+"""Shared helpers for the Eurotronic Comet Wi-Fi integration."""
+
+from __future__ import annotations
+
+
+def decode_payload(raw: bytes | bytearray | str) -> str:
+    """Decode an MQTT payload, stripping the leading '#' protocol prefix.
+
+    Args:
+        raw: Raw MQTT payload, either bytes or a UTF-8 string.
+
+    Returns:
+        The hex string portion of the payload with '#' stripped.
+    """
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8")
+    return raw.lstrip("#")
+
+
+def make_topic(device_id: str, mac: str, namespace: str, suffix: str) -> str:
+    """Build a Comet Wi-Fi MQTT topic string.
+
+    Args:
+        device_id: The device ID (e.g. ``'12345678'``).
+        mac: The device MAC address (e.g. ``'D4FDE...'``).
+        namespace: ``'S'`` for set commands, ``'V'`` for value telemetry.
+        suffix: The topic register suffix (e.g. ``'A0'``, ``'A3'``).
+
+    Returns:
+        Full topic string: ``'02/{device_id}/{mac}/{namespace}/{suffix}'``.
+    """
+    return f"02/{device_id}/{mac}/{namespace}/{suffix}"
