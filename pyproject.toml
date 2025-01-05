@@ -50,6 +50,12 @@ minversion = "6.0"
 addopts = "--strict-markers --cov=custom_components.comet_wifi"
 testpaths = ["tests"]
 asyncio_mode = "auto"
+pythonpath = ["custom_components"]
+
+[tool.mypy]
+mypy_path = "custom_components"
+explicit_package_bases = true
+
 
 [dependency-groups]
 dev = [
