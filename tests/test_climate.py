@@ -1,13 +1,13 @@
 """Tests for the Eurotronic Comet Wi-Fi Climate entity and its device tracker integration."""
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
-import pytest
-from datetime import datetime
 
-from homeassistant.components.mqtt import ReceiveMessage
+import pytest
+from comet_wifi import async_setup
 from comet_wifi.climate import CometWifiClimate
 from comet_wifi.const import DOMAIN
-from comet_wifi import async_setup
+from homeassistant.components.mqtt import ReceiveMessage
 
 
 @pytest.mark.asyncio
@@ -214,6 +214,7 @@ async def test_time_sync_broadcast_utc() -> None:
     hass.http.async_register_static_paths = AsyncMock()
 
     entry = MagicMock()
+    entry.data = {"device_id": "test_device", "mac_address": "001122334455"}
     entry.options = {"time_sync_mode": "utc"}
     hass.config_entries.async_entries = MagicMock(return_value=[entry])
 
@@ -226,13 +227,24 @@ async def test_time_sync_broadcast_utc() -> None:
         coro = hass.async_create_task.call_args[0][0]
         await coro
 
-        # Verify async_publish was called with UTC time
-        from datetime import timezone
-        utc_now = datetime.now(timezone.utc)
+        # Verify async_publish was called twice: once for broadcast, once for the device specifically
+        assert mock_publish.call_count == 2
+        utc_now = datetime.now(UTC)
         expected_payload = f"#{utc_now.strftime('%y.%m.%d-%H:%M')}"
-        mock_publish.assert_called_once()
-        actual_payload = mock_publish.call_args[0][2]
-        assert actual_payload[:7] == expected_payload[:7]  # match YY.MM.DD-HH part to avoid 1-minute test race condition
+
+        # 1. Global broadcast call
+        call_global = mock_publish.call_args_list[0]
+        assert call_global[0][1] == "02/FFFFFFFF/000000000004/T/B7"
+        assert call_global[0][2][:7] == expected_payload[:7]
+        assert call_global[1].get("qos") == 0
+        assert call_global[1].get("retain") is False
+
+        # 2. Specific device call
+        call_specific = mock_publish.call_args_list[1]
+        assert call_specific[0][1] == "02/test_device/001122334455/T/B7"
+        assert call_specific[0][2][:7] == expected_payload[:7]
+        assert call_specific[1].get("qos") == 0
+        assert call_specific[1].get("retain") is False
 
 
 @pytest.mark.asyncio
@@ -244,6 +256,7 @@ async def test_time_sync_broadcast_utc_12() -> None:
     hass.http.async_register_static_paths = AsyncMock()
 
     entry = MagicMock()
+    entry.data = {"device_id": "test_device", "mac_address": "001122334455"}
     entry.options = {"time_sync_mode": "utc-12"}
     hass.config_entries.async_entries = MagicMock(return_value=[entry])
 
@@ -255,10 +268,21 @@ async def test_time_sync_broadcast_utc_12() -> None:
         coro = hass.async_create_task.call_args[0][0]
         await coro
 
-        mock_publish.assert_called_once()
-        actual_payload = mock_publish.call_args[0][2]
-        # Should match time formatted with a 12-hour offset
-        from datetime import timedelta, timezone
-        expected_time = datetime.now(timezone.utc) - timedelta(hours=12)
+        assert mock_publish.call_count == 2
+        from datetime import timedelta
+        expected_time = datetime.now(UTC) - timedelta(hours=12)
         expected_payload = f"#{expected_time.strftime('%y.%m.%d-%H:%M')}"
-        assert actual_payload[:7] == expected_payload[:7]
+
+        # 1. Global broadcast call
+        call_global = mock_publish.call_args_list[0]
+        assert call_global[0][1] == "02/FFFFFFFF/000000000004/T/B7"
+        assert call_global[0][2][:7] == expected_payload[:7]
+        assert call_global[1].get("qos") == 0
+        assert call_global[1].get("retain") is False
+
+        # 2. Specific device call
+        call_specific = mock_publish.call_args_list[1]
+        assert call_specific[0][1] == "02/test_device/001122334455/T/B7"
+        assert call_specific[0][2][:7] == expected_payload[:7]
+        assert call_specific[1].get("qos") == 0
+        assert call_specific[1].get("retain") is False

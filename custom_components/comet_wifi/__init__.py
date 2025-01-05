@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
@@ -29,6 +30,8 @@ from .const import (
     DOMAIN,
     MAX_SCHEDULE_SETPOINTS_PER_DAY,
     NAMESPACE_SET,
+    NAMESPACE_VALUE,
+    PAYLOAD_CLEAR_HOLIDAY,
     SCHEDULE_TOPICS,
     SLOT_DURATION_MINUTES,
     SLOTS_PER_DAY,
@@ -38,13 +41,16 @@ from .const import (
     TIME_SYNC_INTERVAL,
     TIME_SYNC_UTC,
     TIME_SYNC_UTC_12,
+    TOPIC_FIRMWARE_VERSION,
+    TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
 )
-from .helpers import make_topic
+from .helpers import decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [
+    Platform.BUTTON,
     Platform.CLIMATE,
     Platform.SWITCH,
     Platform.NUMBER,
@@ -83,6 +89,21 @@ SEND_RAW_SCHEMA = vol.Schema(
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("suffix"): cv.string,
         vol.Required("payload"): cv.string,
+    }
+)
+
+SET_HOLIDAY_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("start_date"): cv.date,
+        vol.Required("end_date"): cv.date,
+        vol.Required("temperature"): vol.All(vol.Coerce(float), vol.Range(min=7.5, max=28.5)),
+    }
+)
+
+CLEAR_HOLIDAY_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity_id"): cv.entity_id,
     }
 )
 
@@ -152,11 +173,29 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 hass,
                 BROADCAST_TIME_TOPIC,
                 payload,
-                qos=2,
+                qos=0,
                 retain=False,
             )
         except Exception as ex:  # pylint: disable=broad-except
             _LOGGER.warning("Failed to broadcast time sync: %s", ex)
+
+        # Send to all configured devices specifically to bypass local MQTT ACL restrictions
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            data = getattr(entry, "data", {})
+            if isinstance(data, dict) and "device_id" in data and "mac_address" in data:
+                dev_id = data["device_id"]
+                dev_mac = data["mac_address"]
+                specific_topic = f"02/{dev_id}/{dev_mac}/T/B7"
+                try:
+                    await mqtt.async_publish(
+                        hass,
+                        specific_topic,
+                        payload,
+                        qos=0,
+                        retain=False,
+                    )
+                except Exception as ex:  # pylint: disable=broad-except
+                    _LOGGER.warning("Failed to send time sync to %s: %s", specific_topic, ex)
 
     # Trigger initial time sync broadcast when MQTT is ready
     hass.async_create_task(async_send_time_sync())
@@ -194,6 +233,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN][_HASS_KEY_TIME_SYNC_MODE] = entry.options["time_sync_mode"]
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    device_id = entry.data["device_id"]
+    mac = entry.data["mac_address"]
+
+    # Subscribe to firmware version to update Device Registry
+    @callback
+    def async_firmware_received(msg: ReceiveMessage) -> None:
+        payload = decode_payload(msg.payload)
+        try:
+            val = bytes.fromhex(payload.lstrip("#")).decode("ascii").strip()
+            _LOGGER.info("Decoded firmware version for %s: %s", device_id, val)
+            device_registry = dr.async_get(hass)
+            device = device_registry.async_get_device(identifiers={(DOMAIN, f"{device_id}_{mac}")})
+            if device:
+                device_registry.async_update_device(device.id, sw_version=val)
+        except Exception as ex:
+            _LOGGER.error("Failed to decode firmware version payload %s: %s", payload, ex)
+
+    entry.async_on_unload(
+        await mqtt.async_subscribe(
+            hass,
+            make_topic(device_id, mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_VERSION),
+            async_firmware_received,
+        )
+    )
 
     # Register services once
     async def handle_set_schedule(call: ServiceCall):
@@ -276,6 +340,51 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.info("Sending raw command to %s: %s", topic, payload)
         await mqtt.async_publish(hass, topic, payload, qos=1)
 
+    async def handle_set_holiday(call: ServiceCall):
+        """Set holiday mode for the device."""
+        entity_id = call.data["entity_id"]
+        start_date = call.data["start_date"]
+        end_date = call.data["end_date"]
+        temp = call.data["temperature"]
+
+        device_id, mac = _async_get_device_info(hass, entity_id)
+
+        start_year_short = start_date.year % 100
+        end_year_short = end_date.year % 100
+        temp_val = int(temp * 2.0)
+
+        # Build 9-byte hex:
+        # [StartHour][StartDay][StartMonth][StartYear]
+        # [EndHour][EndDay][EndMonth][EndYear][TempByte]
+        hex_payload = (
+            f"00{start_date.day:02X}{start_date.month:02X}{start_year_short:02X}"
+            f"00{end_date.day:02X}{end_date.month:02X}{end_year_short:02X}"
+            f"{temp_val:02X}"
+        )
+        topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
+        full_payload = f"#{hex_payload}"
+
+        _LOGGER.info("Publishing holiday to %s: %s", topic, full_payload)
+        await mqtt.async_publish(hass, topic, full_payload, qos=1)
+
+        # Trigger sync request for holiday config (0x80000000)
+        sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
+        await mqtt.async_publish(hass, sync_topic, "#80000000", qos=1)
+
+    async def handle_clear_holiday(call: ServiceCall):
+        """Clear holiday mode for the device."""
+        entity_id = call.data["entity_id"]
+
+        device_id, mac = _async_get_device_info(hass, entity_id)
+
+        topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
+        _LOGGER.info("Clearing holiday on topic %s", topic)
+        await mqtt.async_publish(hass, topic, PAYLOAD_CLEAR_HOLIDAY, qos=1)
+
+        # Trigger sync request for holiday config (0x80000000)
+        sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
+        await mqtt.async_publish(hass, sync_topic, "#80000000", qos=1)
+
     # Register services in Home Assistant
     if not hass.services.has_service(DOMAIN, "set_schedule"):
         hass.services.async_register(DOMAIN, "set_schedule", handle_set_schedule, schema=SET_SCHEDULE_SCHEMA)
@@ -283,6 +392,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.services.async_register(DOMAIN, "force_refresh", handle_force_refresh, schema=FORCE_REFRESH_SCHEMA)
     if not hass.services.has_service(DOMAIN, "send_raw_command"):
         hass.services.async_register(DOMAIN, "send_raw_command", handle_send_raw, schema=SEND_RAW_SCHEMA)
+    if not hass.services.has_service(DOMAIN, "set_holiday"):
+        hass.services.async_register(DOMAIN, "set_holiday", handle_set_holiday, schema=SET_HOLIDAY_SCHEMA)
+    if not hass.services.has_service(DOMAIN, "clear_holiday"):
+        hass.services.async_register(DOMAIN, "clear_holiday", handle_clear_holiday, schema=CLEAR_HOLIDAY_SCHEMA)
 
     # Send startup force refresh to populate status immediately
     device_id = entry.data["device_id"]
@@ -301,6 +414,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Remove services when the last config entry is removed so they are not
         # left dangling with no backing device.
         if not hass.config_entries.async_entries(DOMAIN):
-            for service_name in ("set_schedule", "force_refresh", "send_raw_command"):
+            for service_name in ("set_schedule", "force_refresh", "send_raw_command", "set_holiday", "clear_holiday"):
                 hass.services.async_remove(DOMAIN, service_name)
     return unload_ok

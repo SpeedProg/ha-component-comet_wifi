@@ -65,3 +65,49 @@ send_raw_command:
       required: true
       selector:
         text:
+
+set_holiday:
+  name: Set holiday mode
+  description: Sets holiday mode with a date range and target temperature. The thermostat maintains the specified temperature autonomously for the duration.
+  fields:
+    entity_id:
+      name: Target Entity
+      description: The Comet Wi-Fi Climate entity to set the holiday on.
+      required: true
+      selector:
+        entity:
+          domain: climate
+    start_date:
+      name: Start Date
+      description: The start date of the holiday period (YYYY-MM-DD).
+      required: true
+      selector:
+        date:
+    end_date:
+      name: End Date
+      description: The end date of the holiday period (YYYY-MM-DD).
+      required: true
+      selector:
+        date:
+    temperature:
+      name: Temperature
+      description: The target temperature during the holiday (7.5-28.5°C).
+      required: true
+      selector:
+        number:
+          min: 7.5
+          max: 28.5
+          step: 0.5
+          unit_of_measurement: "°C"
+
+clear_holiday:
+  name: Clear holiday mode
+  description: Clears the active holiday configuration from the thermostat.
+  fields:
+    entity_id:
+      name: Target Entity
+      description: The Comet Wi-Fi Climate entity to clear the holiday from.
+      required: true
+      selector:
+        entity:
+          domain: climate

@@ -1,23 +1,22 @@
 """Tests for the Eurotronic Comet Wi-Fi 32-bit register-to-bit sync mechanism."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
-
-from homeassistant.components.mqtt import ReceiveMessage
-from homeassistant.config_entries import ConfigEntry
-
-from comet_wifi.const import (
-    SYNC_TEMP_MODE,
-    SYNC_SETTINGS,
-    SYNC_WINDOW_CONFIG,
-    SYNC_OFFSET,
-    SYNC_ALL,
-)
+from comet_wifi import async_setup_entry
 from comet_wifi.climate import CometWifiClimate
+from comet_wifi.const import (
+    SYNC_ALL,
+    SYNC_OFFSET,
+    SYNC_SETTINGS,
+    SYNC_TEMP_MODE,
+    SYNC_WINDOW_CONFIG,
+)
 from comet_wifi.number import CometWifiTempOffset, CometWifiWindowDuration
 from comet_wifi.select import CometWifiWindowSensitivity
 from comet_wifi.switch import CometWifiSwitch
-from comet_wifi import async_setup_entry
+from homeassistant.components.mqtt import ReceiveMessage
+from homeassistant.config_entries import ConfigEntry
 
 
 @pytest.mark.asyncio
@@ -240,7 +239,8 @@ async def test_startup_and_force_refresh_sync() -> None:
     }
     entry.options = {}
 
-    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish, \
+         patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock):
 
         # Happy Path: Config entry setup
         await async_setup_entry(hass, entry)
@@ -317,7 +317,7 @@ async def test_comm_test_boot_sync() -> None:
 
     with patch("comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock) as mock_publish, \
          patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
-        
+
         # Trigger boot callback
         subscribe_callback(msg)
 
@@ -356,7 +356,8 @@ async def test_set_schedule_sync() -> None:
     }
     entry.options = {}
 
-    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish, \
+         patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock):
         await async_setup_entry(hass, entry)
 
         # Retrieve registered set_schedule service callback

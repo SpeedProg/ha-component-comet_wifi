@@ -1,11 +1,11 @@
 """Tests for the Eurotronic Comet Wi-Fi Switch entities."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
-import pytest
 
-from homeassistant.components.mqtt import ReceiveMessage
+import pytest
 from comet_wifi.const import BIT_SCHEDULE
 from comet_wifi.switch import CometWifiSwitch
+from homeassistant.components.mqtt import ReceiveMessage
 
 
 @pytest.mark.asyncio
@@ -160,12 +160,12 @@ async def test_switch_optimistic_update() -> None:
 
     with patch("comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock), \
          patch.object(switch, "async_write_ha_state") as mock_write_state:
-        
+
         # Happy Path: Turn ON optimistically
         await switch.async_turn_on()
         assert switch.is_on is True
         mock_write_state.assert_called_once()
-        
+
         mock_write_state.reset_mock()
 
         # Edge Case: Turn OFF optimistically

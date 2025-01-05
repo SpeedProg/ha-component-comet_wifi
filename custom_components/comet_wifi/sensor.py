@@ -16,7 +16,12 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, SIGNAL_STRENGTH_DECIBELS_MILLIWATT, EntityCategory
+from homeassistant.const import (
+    PERCENTAGE,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    EntityCategory,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -26,7 +31,11 @@ from .const import (
     BATTERY_MIN_VOLTAGE,
     DOMAIN,
     NAMESPACE_VALUE,
+    TOPIC_CONNECTION_STATUS,
+    TOPIC_DEVICE_CLOCK,
     TOPIC_HARDWARE_CONFIG,
+    TOPIC_HOLIDAY_CONFIG,
+    TOPIC_LOCAL_IP,
     TOPIC_OPERATING_MODE,
     TOPIC_RSSI,
     VAL_MODE_CALIBRATION_CMD,
@@ -55,6 +64,10 @@ async def async_setup_entry(
             CometWifiRSSI(hass, config_entry, device_id, mac, name),
             CometWifiBatterySensor(hass, config_entry, device_id, mac, name),
             CometWifiFaultSensor(hass, config_entry, device_id, mac, name),
+            CometWifiDeviceClock(hass, config_entry, device_id, mac, name),
+            CometWifiLocalIP(hass, config_entry, device_id, mac, name),
+            CometWifiUptime(hass, config_entry, device_id, mac, name),
+            CometWifiHolidaySensor(hass, config_entry, device_id, mac, name),
         ]
     )
 
@@ -296,5 +309,305 @@ class CometWifiFaultSensor(BinarySensorEntity):
                 self.hass,
                 make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_OPERATING_MODE),
                 async_mode_received,
+            )
+        )
+
+
+class CometWifiDeviceClock(SensorEntity):
+    """Device internal local clock sensor."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Device Clock"
+    _attr_icon = "mdi:clock"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the device clock sensor."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_device_clock"
+        self._device_name = name
+
+        self._native_value: str | None = None
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to Device Clock topic."""
+
+        @callback
+        def async_clock_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            hex_str = payload.lstrip("#")
+            if len(hex_str) == 10:
+                try:
+                    minute = int(hex_str[0:2], 16)
+                    hour = int(hex_str[8:10], 16)
+                    if 0 <= hour <= 23 and 0 <= minute <= 59:
+                        self._native_value = f"{hour:02d}:{minute:02d}"
+                        self.async_write_ha_state()
+                except ValueError:
+                    _LOGGER.error("Invalid device clock payload: %s", msg.payload)
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_DEVICE_CLOCK),
+                async_clock_received,
+            )
+        )
+
+
+class CometWifiLocalIP(SensorEntity):
+    """Local IP Address sensor."""
+
+    _attr_has_entity_name = True
+    _attr_name = "IP Address"
+    _attr_icon = "mdi:ip"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the local IP sensor."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_local_ip"
+        self._device_name = name
+
+        self._native_value: str | None = None
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to Local IP topic."""
+
+        @callback
+        def async_ip_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            hex_str = payload.lstrip("#")
+            if len(hex_str) >= 10:
+                try:
+                    ip_bytes = [int(hex_str[i:i+2], 16) for i in range(2, 10, 2)]
+                    self._native_value = ".".join(str(b) for b in ip_bytes)
+                    self.async_write_ha_state()
+                except ValueError:
+                    _LOGGER.error("Invalid local IP payload: %s", msg.payload)
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_LOCAL_IP),
+                async_ip_received,
+            )
+        )
+
+
+class CometWifiUptime(SensorEntity):
+    """Uptime sensor."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Uptime"
+    _attr_icon = "mdi:timer-outline"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the uptime sensor."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_uptime"
+        self._device_name = name
+
+        self._native_value: int | None = None
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def native_value(self) -> int | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to Connection Status/Uptime topic."""
+
+        @callback
+        def async_uptime_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            try:
+                self._native_value = int(payload.lstrip("#"), 16)
+                self.async_write_ha_state()
+            except ValueError:
+                _LOGGER.error("Invalid connection status/uptime payload: %s", msg.payload)
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_CONNECTION_STATUS),
+                async_uptime_received,
+            )
+        )
+
+
+class CometWifiHolidaySensor(BinarySensorEntity):
+    """Binary sensor representing whether holiday mode is active."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Holiday Mode"
+    _attr_icon = "mdi:calendar-heart"
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the holiday mode binary sensor."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_holiday"
+        self._device_name = name
+
+        self._is_on: bool = False
+        self._attributes: dict[str, str | float] = {}
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def is_on(self) -> bool:
+        """Return true if holiday mode is active."""
+        return self._is_on
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | float]:
+        """Return extra state attributes."""
+        return self._attributes
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to holiday configuration topic."""
+
+        @callback
+        def async_holiday_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            hex_str = payload.lstrip("#")
+            if hex_str.upper() == "FFFFFFFFFFFFFFFFFF":
+                self._is_on = False
+                self._attributes = {}
+            elif len(hex_str) == 18:
+                try:
+                    start_hour = int(hex_str[0:2], 16)
+                    start_day = int(hex_str[2:4], 16)
+                    start_month = int(hex_str[4:6], 16)
+                    start_year = int(hex_str[6:8], 16) + 2000
+
+                    end_hour = int(hex_str[8:10], 16)
+                    end_day = int(hex_str[10:12], 16)
+                    end_month = int(hex_str[12:14], 16)
+                    end_year = int(hex_str[14:16], 16) + 2000
+
+                    temp_byte = int(hex_str[16:18], 16)
+                    temp = temp_byte / 2.0
+
+                    self._is_on = True
+                    self._attributes = {
+                        "start_date": f"{start_year:04d}-{start_month:02d}-{start_day:02d} {start_hour:02d}:00",
+                        "end_date": f"{end_year:04d}-{end_month:02d}-{end_day:02d} {end_hour:02d}:00",
+                        "target_temperature": temp,
+                    }
+                except ValueError:
+                    _LOGGER.error("Invalid holiday configuration payload: %s", msg.payload)
+            else:
+                self._is_on = False
+                self._attributes = {}
+            self.async_write_ha_state()
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG),
+                async_holiday_received,
             )
         )
