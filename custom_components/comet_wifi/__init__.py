@@ -50,6 +50,10 @@ from .helpers import decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
+# Guard set for COMM-TEST reflection: tracks (device_id, mac) pairs currently
+# being reflected to prevent echo loops when our own reflection arrives.
+_COMM_TEST_IN_PROGRESS: set[tuple[str, str]] = set()
+
 PLATFORMS = [
     Platform.BUTTON,
     Platform.CLIMATE,
@@ -153,6 +157,32 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Subscribe to discovery wildcard
     await mqtt.async_subscribe(hass, DISCOVERY_TOPIC_WILDCARD, async_handle_discovery_message)
 
+    # Global COMM-TEST reflector: matches official cloud server behavior.
+    # Reflects #COMM-TEST back to the device at QoS 2 even when no config
+    # entry exists yet (unconfigured devices). Per-device guard prevents
+    # echo loops from our own reflection.
+    @callback
+    def async_comm_test_reflect(msg: ReceiveMessage) -> None:
+        topic_parts = msg.topic.split("/")
+        if len(topic_parts) >= 5 and topic_parts[0] == "02":
+            device_id = topic_parts[1]
+            mac = topic_parts[2]
+            key = (device_id, mac)
+            payload = decode_payload(msg.payload)
+            if payload == "COMM-TEST" and key not in _COMM_TEST_IN_PROGRESS:
+                _COMM_TEST_IN_PROGRESS.add(key)
+
+                async def _do_reflect() -> None:
+                    try:
+                        reflect_topic = f"02/{device_id}/{mac}/{NAMESPACE_SET}/XX"
+                        await mqtt.async_publish(hass, reflect_topic, "#COMM-TEST", qos=2)
+                    finally:
+                        _COMM_TEST_IN_PROGRESS.discard(key)
+
+                hass.async_create_task(_do_reflect())
+
+    await mqtt.async_subscribe(hass, "02/+/+/S/XX", async_comm_test_reflect)
+
     # Periodic Time Sync Broadcast task
     async def async_send_time_sync(now=None):
         # Read from shared hass.data rather than iterating all config entries.
@@ -176,7 +206,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                     hass,
                     topic,
                     payload,
-                    qos=0,
+                    qos=1,
                     retain=False,
                 )
             except Exception as ex:  # pylint: disable=broad-except
