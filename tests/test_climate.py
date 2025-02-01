@@ -227,24 +227,24 @@ async def test_time_sync_broadcast_utc() -> None:
         coro = hass.async_create_task.call_args[0][0]
         await coro
 
-        # Verify async_publish was called twice: once for broadcast, once for the device specifically
-        assert mock_publish.call_count == 2
+        # Verify async_publish was called 4 times: once for each of the 4 broadcast MACs
+        assert mock_publish.call_count == 4
         utc_now = datetime.now(UTC)
         expected_payload = f"#{utc_now.strftime('%y.%m.%d-%H:%M')}"
 
-        # 1. Global broadcast call
-        call_global = mock_publish.call_args_list[0]
-        assert call_global[0][1] == "02/FFFFFFFF/000000000004/T/B7"
-        assert call_global[0][2][:7] == expected_payload[:7]
-        assert call_global[1].get("qos") == 0
-        assert call_global[1].get("retain") is False
+        # Verify all 4 broadcast topics were published to
+        expected_topics = [
+            f"02/FFFFFFFF/{mac}/T/B7"
+            for mac in ["000000000001", "000000000002", "000000000003", "000000000004"]
+        ]
+        published_topics = [call[0][1] for call in mock_publish.call_args_list]
+        assert sorted(published_topics) == sorted(expected_topics)
 
-        # 2. Specific device call
-        call_specific = mock_publish.call_args_list[1]
-        assert call_specific[0][1] == "02/test_device/001122334455/T/B7"
-        assert call_specific[0][2][:7] == expected_payload[:7]
-        assert call_specific[1].get("qos") == 0
-        assert call_specific[1].get("retain") is False
+        # Verify payload and QoS for each call
+        for call in mock_publish.call_args_list:
+            assert call[0][2][:7] == expected_payload[:7]
+            assert call[1].get("qos") == 0
+            assert call[1].get("retain") is False
 
 
 @pytest.mark.asyncio
@@ -268,21 +268,21 @@ async def test_time_sync_broadcast_utc_12() -> None:
         coro = hass.async_create_task.call_args[0][0]
         await coro
 
-        assert mock_publish.call_count == 2
+        assert mock_publish.call_count == 4
         from datetime import timedelta
         expected_time = datetime.now(UTC) - timedelta(hours=12)
         expected_payload = f"#{expected_time.strftime('%y.%m.%d-%H:%M')}"
 
-        # 1. Global broadcast call
-        call_global = mock_publish.call_args_list[0]
-        assert call_global[0][1] == "02/FFFFFFFF/000000000004/T/B7"
-        assert call_global[0][2][:7] == expected_payload[:7]
-        assert call_global[1].get("qos") == 0
-        assert call_global[1].get("retain") is False
+        # Verify all 4 broadcast topics were published to
+        expected_topics = [
+            f"02/FFFFFFFF/{mac}/T/B7"
+            for mac in ["000000000001", "000000000002", "000000000003", "000000000004"]
+        ]
+        published_topics = [call[0][1] for call in mock_publish.call_args_list]
+        assert sorted(published_topics) == sorted(expected_topics)
 
-        # 2. Specific device call
-        call_specific = mock_publish.call_args_list[1]
-        assert call_specific[0][1] == "02/test_device/001122334455/T/B7"
-        assert call_specific[0][2][:7] == expected_payload[:7]
-        assert call_specific[1].get("qos") == 0
-        assert call_specific[1].get("retain") is False
+        # Verify payload and QoS for each call
+        for call in mock_publish.call_args_list:
+            assert call[0][2][:7] == expected_payload[:7]
+            assert call[1].get("qos") == 0
+            assert call[1].get("retain") is False

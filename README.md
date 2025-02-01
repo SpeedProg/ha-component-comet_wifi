@@ -13,8 +13,23 @@ This is a custom Home Assistant integration for the **Eurotronic Comet Wi-Fi** r
 
 ## Prerequisites
 
-- **MQTT Broker:** A running MQTT broker (such as Mosquitto) and the official Home Assistant MQTT integration configured.
-- **Thermostat Traffic Redirection:** The physical Comet Wi-Fi device must be configured to point to your local MQTT broker instead of the official cloud server.
+### MQTT Broker
+A running MQTT broker (such as Mosquitto) and the official Home Assistant MQTT integration configured.
+
+### Thermostat Traffic Redirection
+The physical Comet Wi-Fi device must be configured to point to your local MQTT broker instead of the official cloud server.
+
+### DNS Redirection
+Use a local DNS server (AdGuard Home, Pi-hole, OPNsense, etc.) to resolve the following endpoints to your Home Assistant machine's IP address:
+
+- `mqtt.eurotronic.io`
+- `mqtt1.eurotronic.io`
+- `mqtt2.eurotronic.io` (queried by newer models running FW 5.5/2.5+)
+- `mqtt3.eurotronic.io`
+- `eurotronic.io`
+
+### NTP Redirect (Boot-Time Clock Sync)
+On boot, the thermostat attempts to set its clock via NTP to `time.windows.com` on **UDP Port 123**. If your thermostats are isolated from the internet, configure your router to hijack NTP requests for `time.windows.com` and redirect them to a local NTP server (e.g., your Home Assistant host or router gateway).
 
 ## Installation
 

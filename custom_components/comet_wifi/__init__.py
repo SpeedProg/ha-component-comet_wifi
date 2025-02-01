@@ -23,7 +23,8 @@ from homeassistant.util import dt as dt_util
 from .const import (
     BROADCAST_DEVICE_ID,
     BROADCAST_MAC,
-    BROADCAST_TIME_TOPIC,
+    BROADCAST_TIME_MACS,
+    BROADCAST_TIME_TOPIC_TEMPLATE,
     DAYS_OF_WEEK,
     DEFAULT_TIME_SYNC_MODE,
     DISCOVERY_TOPIC_WILDCARD,
@@ -168,34 +169,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         # Format: #YY.MM.DD-HH:MM
         payload = f"#{current_time.strftime('%y.%m.%d-%H:%M')}"
         _LOGGER.debug("Broadcasting time sync (%s) to Comet Wi-Fi: %s", time_sync_mode, payload)
-        try:
-            await mqtt.async_publish(
-                hass,
-                BROADCAST_TIME_TOPIC,
-                payload,
-                qos=0,
-                retain=False,
-            )
-        except Exception as ex:  # pylint: disable=broad-except
-            _LOGGER.warning("Failed to broadcast time sync: %s", ex)
-
-        # Send to all configured devices specifically to bypass local MQTT ACL restrictions
-        for entry in hass.config_entries.async_entries(DOMAIN):
-            data = getattr(entry, "data", {})
-            if isinstance(data, dict) and "device_id" in data and "mac_address" in data:
-                dev_id = data["device_id"]
-                dev_mac = data["mac_address"]
-                specific_topic = f"02/{dev_id}/{dev_mac}/T/B7"
-                try:
-                    await mqtt.async_publish(
-                        hass,
-                        specific_topic,
-                        payload,
-                        qos=0,
-                        retain=False,
-                    )
-                except Exception as ex:  # pylint: disable=broad-except
-                    _LOGGER.warning("Failed to send time sync to %s: %s", specific_topic, ex)
+        for mac in BROADCAST_TIME_MACS:
+            topic = BROADCAST_TIME_TOPIC_TEMPLATE.format(mac=mac)
+            try:
+                await mqtt.async_publish(
+                    hass,
+                    topic,
+                    payload,
+                    qos=0,
+                    retain=False,
+                )
+            except Exception as ex:  # pylint: disable=broad-except
+                _LOGGER.warning("Failed to broadcast time sync to %s: %s", topic, ex)
 
     # Trigger initial time sync broadcast when MQTT is ready
     hass.async_create_task(async_send_time_sync())

@@ -31,7 +31,10 @@ TOPIC_OPERATING_MODE = "BD"
 DISCOVERY_TOPIC_WILDCARD = "02/+/+/V/#"
 BROADCAST_DEVICE_ID = "FFFFFFFF"
 BROADCAST_MAC = "000000000004"
-BROADCAST_TIME_TOPIC = "02/FFFFFFFF/000000000004/T/B7"
+# The device subscribes to 4 broadcast time topics with MACs 1-4.
+# The broker must publish the current time to ALL four every 60 seconds.
+BROADCAST_TIME_MACS = ["000000000001", "000000000002", "000000000003", "000000000004"]
+BROADCAST_TIME_TOPIC_TEMPLATE = "02/FFFFFFFF/{mac}/T/B7"
 
 # Presets matching topic BD
 PRESET_NORMAL = "Normal"
@@ -117,7 +120,7 @@ TIME_SYNC_LOCAL = "local"
 TIME_SYNC_UTC = "utc"
 TIME_SYNC_UTC_12 = "utc-12"
 DEFAULT_TIME_SYNC_MODE = "local"
-TIME_SYNC_INTERVAL = timedelta(hours=1)
+TIME_SYNC_INTERVAL = timedelta(seconds=60)
 
 # Weekly Heating Schedule calculations
 #
