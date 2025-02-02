@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import timedelta
 from pathlib import Path  # stdlib — must precede third-party imports (PEP 8 / isort)
@@ -60,9 +61,21 @@ async def _do_comm_test_reflect(
 ) -> None:
     try:
         reflect_topic = f"02/{device_id}/{mac}/{NAMESPACE_SET}/XX"
+        _LOGGER.warning("Reflecting COMM-TEST for %s/%s on %s", device_id, mac, reflect_topic)
         await mqtt.async_publish(hass, reflect_topic, "#COMM-TEST", qos=2)
+        _LOGGER.debug("COMM-TEST reflection succeeded for %s/%s", device_id, mac)
+    except Exception as ex:
+        _LOGGER.warning("COMM-TEST reflection failed for %s/%s: %s", device_id, mac, ex)
     finally:
         _COMM_TEST_IN_PROGRESS.discard(key)
+
+
+async def _do_comm_test_refresh(
+    hass: HomeAssistant, device_id: str, mac: str
+) -> None:
+    await asyncio.sleep(5)
+    sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
+    await mqtt.async_publish(hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1)
 
 
 PLATFORMS = [
@@ -150,6 +163,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     @callback
     def async_handle_discovery_message(msg: ReceiveMessage) -> None:
         """Handle wildcard discovery message."""
+        _LOGGER.warning("DEVICE MSG: topic=%s, payload=%s", msg.topic, msg.payload)
         topic_parts = msg.topic.split("/")
         if len(topic_parts) >= 5 and topic_parts[0] == "02":
             device_id = topic_parts[1]
@@ -267,21 +281,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         @callback
         def async_comm_test_reflect(msg: ReceiveMessage) -> None:
+            _LOGGER.warning("COMM-TEST RAW: topic=%s, payload=%s", msg.topic, msg.payload)
             topic_parts = msg.topic.split("/")
             if len(topic_parts) >= 5 and topic_parts[0] == "02":
                 device_id = topic_parts[1]
                 mac = topic_parts[2]
                 key = (device_id, mac)
                 payload = decode_payload(msg.payload)
-                if payload == "COMM-TEST" and key not in _COMM_TEST_IN_PROGRESS:
+                guard_active = key in _COMM_TEST_IN_PROGRESS
+                _LOGGER.warning(
+                    "COMM-TEST handler: topic=%s, payload='%s', device=%s/%s, guard_active=%s",
+                    msg.topic, payload, device_id, mac, guard_active,
+                )
+                if payload == "COMM-TEST" and not guard_active:
+                    _LOGGER.warning("COMM-TEST handler: spawning reflection for %s/%s", device_id, mac)
                     _COMM_TEST_IN_PROGRESS.add(key)
                     hass.async_create_background_task(
                         _do_comm_test_reflect(hass, device_id, mac, key),
                         name=f"{DOMAIN}_comm_test_reflect_{device_id}_{mac}",
                     )
+                    hass.async_create_background_task(
+                        _do_comm_test_refresh(hass, device_id, mac),
+                        name=f"{DOMAIN}_comm_test_refresh_{device_id}_{mac}",
+                    )
 
         remove_sub = await mqtt.async_subscribe(hass, "02/+/+/S/XX", async_comm_test_reflect)
         entry.async_on_unload(remove_sub)
+        _LOGGER.warning("COMM-TEST reflector subscribed to 02/+/+/S/XX")
 
     # Register services once
     async def handle_set_schedule(call: ServiceCall):

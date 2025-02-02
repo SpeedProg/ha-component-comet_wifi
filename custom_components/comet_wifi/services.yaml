@@ -25,7 +25,7 @@ set_schedule:
             - sunday
     setpoints:
       name: Setpoints
-      description: List of setpoints. Mon-Fri supports up to 2 setpoints, Sat-Sun supports up to 3. E.g. [{"time": "06:00", "temperature": 21.5, "comfort_mode": true}]
+      description: 'List of setpoints. Mon-Fri supports up to 2 setpoints, Sat-Sun supports up to 3. E.g. [{"time": "06:00", "temperature": 21.5, "comfort_mode": true}]'
       required: true
       selector:
         object:

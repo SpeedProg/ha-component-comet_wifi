@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 
@@ -38,7 +37,6 @@ from .const import (
     SLOTS_PER_DAY,
     SUB_SLOT_MINUTES,
     SUB_SLOT_SHIFT,
-    SYNC_ALL,
     SYNC_TEMP_MODE,
     TARGET_TEMP_STEP,
     TEMP_BYTE_VALUE_MASK,
@@ -221,31 +219,6 @@ class CometWifiClimate(ClimateEntity):
                 self.hass,
                 f"02/{self._device_id}/{self._mac}/+/#",
                 async_telemetry_received,
-            )
-        )
-
-        # Boot / COMM-TEST listener to trigger automatic delayed sync refresh
-        @callback
-        def async_comm_test_received(msg: ReceiveMessage) -> None:
-            payload = decode_payload(msg.payload)
-            if payload == "COMM-TEST":
-                _LOGGER.info(
-                    "Eurotronic Comet WiFi (%s) booted (#COMM-TEST). Triggering refresh in 5 seconds.",
-                    self._device_id,
-                )
-
-                async def refresh_after_delay() -> None:
-                    await asyncio.sleep(5)
-                    sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-                    await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1)
-
-                self.hass.async_create_task(refresh_after_delay())
-
-        self.async_on_remove(
-            await mqtt.async_subscribe(
-                self.hass,
-                f"02/{self._device_id}/{self._mac}/{NAMESPACE_SET}/XX",
-                async_comm_test_received,
             )
         )
 
