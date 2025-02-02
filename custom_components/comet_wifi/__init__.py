@@ -54,6 +54,17 @@ _LOGGER = logging.getLogger(__name__)
 # being reflected to prevent echo loops when our own reflection arrives.
 _COMM_TEST_IN_PROGRESS: set[tuple[str, str]] = set()
 
+
+async def _do_comm_test_reflect(
+    hass: HomeAssistant, device_id: str, mac: str, key: tuple[str, str]
+) -> None:
+    try:
+        reflect_topic = f"02/{device_id}/{mac}/{NAMESPACE_SET}/XX"
+        await mqtt.async_publish(hass, reflect_topic, "#COMM-TEST", qos=2)
+    finally:
+        _COMM_TEST_IN_PROGRESS.discard(key)
+
+
 PLATFORMS = [
     Platform.BUTTON,
     Platform.CLIMATE,
@@ -157,32 +168,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Subscribe to discovery wildcard
     await mqtt.async_subscribe(hass, DISCOVERY_TOPIC_WILDCARD, async_handle_discovery_message)
 
-    # Global COMM-TEST reflector: matches official cloud server behavior.
-    # Reflects #COMM-TEST back to the device at QoS 2 even when no config
-    # entry exists yet (unconfigured devices). Per-device guard prevents
-    # echo loops from our own reflection.
-    @callback
-    def async_comm_test_reflect(msg: ReceiveMessage) -> None:
-        topic_parts = msg.topic.split("/")
-        if len(topic_parts) >= 5 and topic_parts[0] == "02":
-            device_id = topic_parts[1]
-            mac = topic_parts[2]
-            key = (device_id, mac)
-            payload = decode_payload(msg.payload)
-            if payload == "COMM-TEST" and key not in _COMM_TEST_IN_PROGRESS:
-                _COMM_TEST_IN_PROGRESS.add(key)
-
-                async def _do_reflect() -> None:
-                    try:
-                        reflect_topic = f"02/{device_id}/{mac}/{NAMESPACE_SET}/XX"
-                        await mqtt.async_publish(hass, reflect_topic, "#COMM-TEST", qos=2)
-                    finally:
-                        _COMM_TEST_IN_PROGRESS.discard(key)
-
-                hass.async_create_task(_do_reflect())
-
-    await mqtt.async_subscribe(hass, "02/+/+/S/XX", async_comm_test_reflect)
-
     # Periodic Time Sync Broadcast task
     async def async_send_time_sync(now=None):
         # Read from shared hass.data rather than iterating all config entries.
@@ -273,6 +258,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             async_firmware_received,
         )
     )
+
+    # Global COMM-TEST reflector — registered once via one-shot guard.
+    # Matches official cloud server behavior: reflects #COMM-TEST back
+    # to the device at QoS 2. The guard prevents echo loops.
+    if not hass.data.get(DOMAIN, {}).get("_comm_test_reflector_active"):
+        hass.data[DOMAIN]["_comm_test_reflector_active"] = True
+
+        @callback
+        def async_comm_test_reflect(msg: ReceiveMessage) -> None:
+            topic_parts = msg.topic.split("/")
+            if len(topic_parts) >= 5 and topic_parts[0] == "02":
+                device_id = topic_parts[1]
+                mac = topic_parts[2]
+                key = (device_id, mac)
+                payload = decode_payload(msg.payload)
+                if payload == "COMM-TEST" and key not in _COMM_TEST_IN_PROGRESS:
+                    _COMM_TEST_IN_PROGRESS.add(key)
+                    hass.async_create_background_task(
+                        _do_comm_test_reflect(hass, device_id, mac, key),
+                        name=f"{DOMAIN}_comm_test_reflect_{device_id}_{mac}",
+                    )
+
+        remove_sub = await mqtt.async_subscribe(hass, "02/+/+/S/XX", async_comm_test_reflect)
+        entry.async_on_unload(remove_sub)
 
     # Register services once
     async def handle_set_schedule(call: ServiceCall):
@@ -426,9 +435,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id)
-        # Remove services when the last config entry is removed so they are not
-        # left dangling with no backing device.
         if not hass.config_entries.async_entries(DOMAIN):
+            # Remove services when the last config entry is removed so they are not
+            # left dangling with no backing device.
             for service_name in ("set_schedule", "force_refresh", "send_raw_command", "set_holiday", "clear_holiday"):
                 hass.services.async_remove(DOMAIN, service_name)
+            # Reset the one-shot guard so a future entry can recreate the reflector
+            hass.data[DOMAIN].pop("_comm_test_reflector_active", None)
     return unload_ok

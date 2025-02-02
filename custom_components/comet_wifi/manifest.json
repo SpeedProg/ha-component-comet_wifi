@@ -3,6 +3,7 @@
   "name": "Eurotronic Comet Wi-Fi",
   "codeowners": [],
   "config_flow": true,
+  "integration_type": "device",
   "dependencies": ["mqtt"],
   "mqtt": [
     "02/+/+/V/#"
