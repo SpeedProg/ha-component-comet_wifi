@@ -26,9 +26,12 @@
     "step": {
       "init": {
         "title": "Configure Comet Wi-Fi Options",
-        "description": "Adjust settings for the Eurotronic Comet Wi-Fi integration.",
+        "description": "Set the UTC offset for each time broadcast topic (supports fractional hours for any timezone).",
         "data": {
-          "time_sync_mode": "Time Synchronization Mode"
+          "offset_000000000001": "Topic 01 UTC offset (e.g. 2.0 for CEST)",
+          "offset_000000000002": "Topic 02 UTC offset (e.g. 1.0 for BST)",
+          "offset_000000000003": "Topic 03 UTC offset",
+          "offset_000000000004": "Topic 04 UTC offset"
         }
       }
     }

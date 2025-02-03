@@ -17,12 +17,10 @@ from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
 from .const import (
     BROADCAST_DEVICE_ID,
     BROADCAST_MAC,
-    DEFAULT_TIME_SYNC_MODE,
+    BROADCAST_TIME_MACS,
+    DEFAULT_MAC_OFFSETS,
     DISCOVERY_TOPIC_WILDCARD,
     DOMAIN,
-    TIME_SYNC_LOCAL,
-    TIME_SYNC_UTC,
-    TIME_SYNC_UTC_12,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -164,20 +162,16 @@ class CometWifiOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
+        schema: dict[vol.Marker, object] = {}
+        for mac in BROADCAST_TIME_MACS:
+            default_val = float(
+                self.config_entry.options.get(f"offset_{mac}", DEFAULT_MAC_OFFSETS[mac])
+            )
+            schema[
+                vol.Optional(f"offset_{mac}", default=default_val)
+            ] = vol.All(vol.Coerce(float), vol.Range(min=-12.0, max=14.0))
+
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        "time_sync_mode",
-                        default=self.config_entry.options.get("time_sync_mode", DEFAULT_TIME_SYNC_MODE),
-                    ): vol.In(
-                        {
-                            TIME_SYNC_LOCAL: "Local Time (Default)",
-                            TIME_SYNC_UTC: "UTC Time",
-                            TIME_SYNC_UTC_12: "UTC-12 Time (Official Server)",
-                        }
-                    )
-                }
-            ),
+            data_schema=vol.Schema(schema),
         )

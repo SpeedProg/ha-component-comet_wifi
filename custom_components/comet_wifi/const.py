@@ -115,11 +115,15 @@ SYNC_ALL = (
     | SYNC_MASK_BF
 )
 
-# Time Sync Broadcast Modes & Configs
-TIME_SYNC_LOCAL = "local"
-TIME_SYNC_UTC = "utc"
-TIME_SYNC_UTC_12 = "utc-12"
-DEFAULT_TIME_SYNC_MODE = "local"
+# Time Sync Broadcast — Per-MAC UTC Offsets
+# Each Sub-ID topic gets an independent UTC offset (supports fractional hours
+# for any timezone, e.g. 5.5 for India, 5.75 for Nepal, 12.75 for Chatham).
+DEFAULT_MAC_OFFSETS: dict[str, float] = {
+    "000000000001": 2.0,   # CEST (UTC+2) — German local time
+    "000000000002": 1.0,   # BST (UTC+1)
+    "000000000003": -11.0, # UTC-11
+    "000000000004": -12.0, # IDLW (UTC-12) — device subscribes here
+}
 TIME_SYNC_INTERVAL = timedelta(seconds=60)
 
 # Weekly Heating Schedule calculations

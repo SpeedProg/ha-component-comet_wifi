@@ -367,9 +367,12 @@ class CometWifiDeviceClock(SensorEntity):
             if len(hex_str) == 10:
                 try:
                     minute = int(hex_str[0:2], 16)
-                    hour = int(hex_str[8:10], 16)
+                    hour = int(hex_str[2:4], 16)
+                    day = int(hex_str[4:6], 16)
+                    month = int(hex_str[6:8], 16)
+                    year = int(hex_str[8:10], 16) + 2000
                     if 0 <= hour <= 23 and 0 <= minute <= 59:
-                        self._native_value = f"{hour:02d}:{minute:02d}"
+                        self._native_value = f"{year:04d}-{month:02d}-{day:02d} {hour:02d}:{minute:02d}"
                         self.async_write_ha_state()
                 except ValueError:
                     _LOGGER.error("Invalid device clock payload: %s", msg.payload)

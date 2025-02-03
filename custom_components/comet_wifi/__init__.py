@@ -27,7 +27,7 @@ from .const import (
     BROADCAST_TIME_MACS,
     BROADCAST_TIME_TOPIC_TEMPLATE,
     DAYS_OF_WEEK,
-    DEFAULT_TIME_SYNC_MODE,
+    DEFAULT_MAC_OFFSETS,
     DISCOVERY_TOPIC_WILDCARD,
     DOMAIN,
     MAX_SCHEDULE_SETPOINTS_PER_DAY,
@@ -41,8 +41,6 @@ from .const import (
     SUB_SLOT_SHIFT,
     SYNC_ALL,
     TIME_SYNC_INTERVAL,
-    TIME_SYNC_UTC,
-    TIME_SYNC_UTC_12,
     TOPIC_FIRMWARE_VERSION,
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
@@ -136,9 +134,9 @@ CLEAR_HOLIDAY_SCHEMA = vol.Schema(
     }
 )
 
-# Key used to persist the active time-sync mode in hass.data[DOMAIN].
-# Time sync is a global broadcast; the mode is shared across all entries.
-_HASS_KEY_TIME_SYNC_MODE = "time_sync_mode"
+# Key used to persist the per-MAC UTC offsets in hass.data[DOMAIN].
+# Time sync is a global broadcast; offsets are shared across all entries.
+_HASS_KEY_MAC_OFFSETS = "mac_offsets"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -184,21 +182,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     # Periodic Time Sync Broadcast task
     async def async_send_time_sync(now=None):
-        # Read from shared hass.data rather than iterating all config entries.
-        # Time sync is a global broadcast; all devices receive the same timestamp.
-        time_sync_mode = hass.data.get(DOMAIN, {}).get(_HASS_KEY_TIME_SYNC_MODE, DEFAULT_TIME_SYNC_MODE)
-
-        if time_sync_mode == TIME_SYNC_UTC:
-            current_time = dt_util.utcnow()
-        elif time_sync_mode == TIME_SYNC_UTC_12:
-            current_time = dt_util.utcnow() - timedelta(hours=12)
-        else:
-            current_time = dt_util.now()
-
-        # Format: #YY.MM.DD-HH:MM
-        payload = f"#{current_time.strftime('%y.%m.%d-%H:%M')}"
-        _LOGGER.debug("Broadcasting time sync (%s) to Comet Wi-Fi: %s", time_sync_mode, payload)
+        # Read per-MAC offsets from shared hass.data.
+        # Time sync is a global broadcast; each Sub-ID topic gets its own timestamp.
+        mac_offsets = hass.data.get(DOMAIN, {}).get(_HASS_KEY_MAC_OFFSETS, DEFAULT_MAC_OFFSETS)
+        _LOGGER.debug("Broadcasting time sync with per-MAC offsets: %s", mac_offsets)
         for mac in BROADCAST_TIME_MACS:
+            offset = mac_offsets.get(mac, 0.0)
+            current_time = dt_util.utcnow() + timedelta(hours=offset)
+            payload = f"#{current_time.strftime('%y.%m.%d-%H:%M')}"
             topic = BROADCAST_TIME_TOPIC_TEMPLATE.format(mac=mac)
             try:
                 await mqtt.async_publish(
@@ -240,11 +231,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = entry.data
 
-    # Persist the time-sync mode from this entry into shared hass.data.
+    # Persist per-MAC UTC offsets from this entry into shared hass.data.
     # If multiple entries exist, the last one to set up wins — acceptable since
     # time sync is a global broadcast and all devices use the same clock.
-    if "time_sync_mode" in entry.options:
-        hass.data[DOMAIN][_HASS_KEY_TIME_SYNC_MODE] = entry.options["time_sync_mode"]
+    if "offset_000000000001" in entry.options:
+        hass.data[DOMAIN][_HASS_KEY_MAC_OFFSETS] = {
+            mac: float(entry.options.get(f"offset_{mac}", DEFAULT_MAC_OFFSETS[mac]))
+            for mac in BROADCAST_TIME_MACS
+        }
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
