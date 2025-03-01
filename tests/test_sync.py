@@ -283,47 +283,55 @@ async def test_startup_and_force_refresh_sync() -> None:
 async def test_comm_test_boot_sync() -> None:
     """Test that boot #COMM-TEST payload triggers a delayed SYNC_ALL sync."""
     hass = MagicMock()
-    entry = MagicMock()
+    hass.data = {}
+    hass.services = MagicMock()
+    hass.services.has_service = MagicMock(return_value=False)
+    hass.config_entries = MagicMock()
+    hass.config_entries.async_forward_entry_setups = AsyncMock()
 
-    climate = CometWifiClimate(
-        hass=hass,
-        entry=entry,
-        device_id="test_device",
-        mac="001122334455",
-        name="Test Thermostat",
-    )
+    entry = MagicMock(spec=ConfigEntry)
+    entry.entry_id = "test_entry"
+    entry.data = {
+        "device_id": "test_device",
+        "mac_address": "001122334455",
+        "name": "Test Thermostat",
+    }
+    entry.options = {}
 
     subscribe_callback = None
 
     async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
         nonlocal subscribe_callback
-        if topic == "02/test_device/001122334455/S/XX":
+        if topic == "02/+/+/S/XX":
             subscribe_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.climate.mqtt.async_subscribe", side_effect=mock_subscribe):
-        await climate.async_added_to_hass()
+    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock), \
+         patch("comet_wifi.mqtt.async_subscribe", side_effect=mock_subscribe):
+        await async_setup_entry(hass, entry)
 
-    assert subscribe_callback is not None
+    assert subscribe_callback is not None, "COMM-TEST reflector subscription not captured"
 
     msg = ReceiveMessage(
         topic="02/test_device/001122334455/S/XX",
-        payload=b"COMM-TEST",
+        payload=b"#COMM-TEST",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/S/XX",
+        subscribed_topic="02/+/+/S/XX",
         timestamp=0.0,
     )
 
-    with patch("comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock) as mock_publish, \
+    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish, \
          patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
 
         # Trigger boot callback
         subscribe_callback(msg)
 
-        # Retrieve and await the task created by async_create_task
-        created_task = hass.async_create_task.call_args[0][0]
-        await created_task
+        # Retrieve and await the refresh task created by async_create_background_task
+        created_tasks = [c[0][0] for c in hass.async_create_background_task.call_args_list]
+        # The second background task is _do_comm_test_refresh (the first is _do_comm_test_reflect)
+        refresh_task = created_tasks[1]
+        await refresh_task
 
         # Verify it slept for 5 seconds
         mock_sleep.assert_called_once_with(5)

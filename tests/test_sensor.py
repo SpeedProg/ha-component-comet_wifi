@@ -216,7 +216,7 @@ async def test_device_clock_sensor() -> None:
     # Happy Path: valid clock payload
     msg = ReceiveMessage(
         topic="02/test_device/001122334455/V/A4",
-        payload=b"#1E0001010A",  # Minute: 30 (0x1E), Hour: 10 (0x0A) -> 10:30
+        payload=b"#1E0A01011A",  # Minute: 30 (0x1E), Hour: 10 (0x0A), Day: 1, Month: 1, Year: 2026
         qos=0,
         retain=False,
         subscribed_topic="02/test_device/001122334455/V/A4",
@@ -224,12 +224,12 @@ async def test_device_clock_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg)
-        assert sensor.native_value == "10:30"
+        assert sensor.native_value == "2026-01-01 10:30"
 
     # Edge Case: Hour 22, Minute 45
     msg_edge = ReceiveMessage(
         topic="02/test_device/001122334455/V/A4",
-        payload=b"#2D00010116",  # Minute: 45 (0x2D), Hour: 22 (0x16) -> 22:45
+        payload=b"#2D1601011A",  # Minute: 45 (0x2D), Hour: 22 (0x16), Day: 1, Month: 1, Year: 2026
         qos=0,
         retain=False,
         subscribed_topic="02/test_device/001122334455/V/A4",
@@ -237,7 +237,7 @@ async def test_device_clock_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_edge)
-        assert sensor.native_value == "22:45"
+        assert sensor.native_value == "2026-01-01 22:45"
 
 
 @pytest.mark.asyncio

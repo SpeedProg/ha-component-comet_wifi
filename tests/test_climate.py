@@ -243,7 +243,7 @@ async def test_time_sync_broadcast_utc() -> None:
         # Verify payload and QoS for each call
         for call in mock_publish.call_args_list:
             assert call[0][2][:7] == expected_payload[:7]
-            assert call[1].get("qos") == 0
+            assert call[1].get("qos") == 1
             assert call[1].get("retain") is False
 
 
@@ -284,5 +284,5 @@ async def test_time_sync_broadcast_utc_12() -> None:
         # Verify payload and QoS for each call
         for call in mock_publish.call_args_list:
             assert call[0][2][:7] == expected_payload[:7]
-            assert call[1].get("qos") == 0
+            assert call[1].get("qos") == 1
             assert call[1].get("retain") is False
