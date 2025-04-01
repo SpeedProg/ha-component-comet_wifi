@@ -69,14 +69,14 @@ SYNC_MASK_B1 = 0x00000200  # Firmware Name string
 SYNC_MASK_B2 = 0x00000400  # Firmware Version number
 SYNC_MASK_B3 = 0x00000800  # WiFi RSSI Signal strength
 SYNC_MASK_B4 = 0x00001000  # Connection status/uptime
-SYNC_MASK_B5 = 0x00002000  # Status byte
+SYNC_MASK_B5 = 0x00002000  # Unknown — always #FF in all observations
 SYNC_MASK_B6 = 0x00004000  # Local IP Config Address
-SYNC_MASK_B7 = 0x00008000  # WiFi status flag
+SYNC_MASK_B7 = 0x00008000  # Time sync downlink topic (T/B7) — not a readable sensor register
 SYNC_MASK_BA = 0x00000004  # Wi-Fi MAC Address
-SYNC_MASK_BB = 0x00000008  # Status flag
-SYNC_MASK_BC = 0x00000010  # Config byte
+SYNC_MASK_BB = 0x00000008  # Unknown — always #00 in all observations
+SYNC_MASK_BC = 0x00000010  # Unknown — always #FF in all observations
 SYNC_MASK_BD = 0x00000020  # Operating Mode
-SYNC_MASK_BE = 0x00000040  # Sensor info
+SYNC_MASK_BE = 0x00000040  # Unknown — observed #FF64, #FF61, #FF62, #FF63
 SYNC_MASK_BF = 0x00000080  # Wi-Fi AP Security capabilities
 
 # Calculated/combined bitmasks as integers
@@ -108,7 +108,6 @@ SYNC_ALL = (
     | SYNC_MASK_B4
     | SYNC_MASK_B5
     | SYNC_MASK_B6
-    | SYNC_MASK_B7
     | SYNC_MASK_BA
     | SYNC_MASK_BB
     | SYNC_MASK_BC
