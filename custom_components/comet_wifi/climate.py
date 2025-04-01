@@ -205,9 +205,14 @@ class CometWifiClimate(ClimateEntity):
                 elif suffix in SCHEDULE_TOPICS:
                     self._decode_schedule(suffix, payload_str)
 
-                # Notify device tracker that this device is alive
+                # Notify device tracker: COMM-LOSS marks offline, all else marks online
                 hass_data = self.hass.data.get(DOMAIN, {})
-                if "tracker_callbacks" in hass_data and self._unique_id in hass_data["tracker_callbacks"]:
+                is_comm_loss = suffix == "XX" and payload_str == "COMM-LOSS"
+                if is_comm_loss:
+                    offline_cbs = hass_data.get("tracker_offline_callbacks", {})
+                    if self._unique_id in offline_cbs:
+                        offline_cbs[self._unique_id]()
+                elif "tracker_callbacks" in hass_data and self._unique_id in hass_data["tracker_callbacks"]:
                     hass_data["tracker_callbacks"][self._unique_id]()
 
                 self.async_write_ha_state()

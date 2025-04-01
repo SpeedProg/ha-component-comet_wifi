@@ -26,6 +26,8 @@ TOPIC_RSSI = "B3"
 TOPIC_CONNECTION_STATUS = "B4"
 TOPIC_LOCAL_IP = "B6"
 TOPIC_OPERATING_MODE = "BD"
+TOPIC_WIFI_MAC = "BA"
+TOPIC_AP_SECURITY = "BF"
 
 # MQTT discovery and broadcast parameters
 DISCOVERY_TOPIC_WILDCARD = "02/+/+/V/#"
@@ -62,7 +64,7 @@ SYNC_MASK_AC = 0x00100000  # Friday heating schedule
 SYNC_MASK_AD = 0x00200000  # Saturday heating schedule
 SYNC_MASK_AE = 0x00400000  # Sunday heating schedule
 SYNC_MASK_AF = 0x00800000  # Sync/Ack Heartbeat Status
-SYNC_MASK_B0 = 0x00000100  # UUID/Cloud account ID
+SYNC_MASK_B0 = 0x00000100  # Unknown / Unmapped register
 SYNC_MASK_B1 = 0x00000200  # Firmware Name string
 SYNC_MASK_B2 = 0x00000400  # Firmware Version number
 SYNC_MASK_B3 = 0x00000800  # WiFi RSSI Signal strength
