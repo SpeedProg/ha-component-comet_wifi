@@ -27,8 +27,6 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
-    BATTERY_MAX_VOLTAGE,
-    BATTERY_MIN_VOLTAGE,
     DOMAIN,
     NAMESPACE_VALUE,
     TOPIC_AP_SECURITY,
@@ -180,7 +178,6 @@ class CometWifiBatterySensor(SensorEntity):
         self._device_name = name
 
         self._native_value: int | None = None
-        self._voltage: float | None = None
 
     @property
     def unique_id(self) -> str:
@@ -200,12 +197,7 @@ class CometWifiBatterySensor(SensorEntity):
         """Return native value."""
         return self._native_value
 
-    @property
-    def extra_state_attributes(self) -> dict[str, float]:
-        """Return diagnostic attributes."""
-        if self._voltage is not None:
-            return {"voltage": self._voltage}
-        return {}
+
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to Battery Config topic."""
@@ -215,11 +207,7 @@ class CometWifiBatterySensor(SensorEntity):
             payload = decode_payload(msg.payload)
             try:
                 val = int(payload, 16)
-                self._voltage = val / 10.0
-                # Map min to 0% and max to 100%
-                span = BATTERY_MAX_VOLTAGE - BATTERY_MIN_VOLTAGE
-                pct = int((self._voltage - BATTERY_MIN_VOLTAGE) / span * 100.0)
-                self._native_value = max(0, min(100, pct))
+                self._native_value = min(100, val)
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid battery voltage payload: %s", msg.payload)

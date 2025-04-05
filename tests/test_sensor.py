@@ -118,7 +118,7 @@ async def test_fault_sensor_states() -> None:
 
 @pytest.mark.asyncio
 async def test_battery_sensor() -> None:
-    """Test CometWifiBatterySensor percentage mapping and voltage calculation."""
+    """Test CometWifiBatterySensor direct hex percentage decoding."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -142,7 +142,7 @@ async def test_battery_sensor() -> None:
 
     assert subscribe_callback is not None
 
-    # Test Case 1: Fresh Battery (3.0V -> 100%) - Happy Path
+    # Test Case 1: 30% battery - Happy Path
     msg_fresh = ReceiveMessage(
         topic="02/test_device/001122334455/V/A6",
         payload=b"#1E",
@@ -153,11 +153,10 @@ async def test_battery_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state") as mock_write_state:
         subscribe_callback(msg_fresh)
-        assert sensor.native_value == 100
-        assert sensor.extra_state_attributes["voltage"] == 3.0
+        assert sensor.native_value == 30
         mock_write_state.assert_called_once()
 
-    # Test Case 2: Depleted Battery (2.5V -> 0%) - Happy Path
+    # Test Case 2: 25% battery - Happy Path
     msg_depleted = ReceiveMessage(
         topic="02/test_device/001122334455/V/A6",
         payload=b"#19",
@@ -168,13 +167,12 @@ async def test_battery_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_depleted)
-        assert sensor.native_value == 0
-        assert sensor.extra_state_attributes["voltage"] == 2.5
+        assert sensor.native_value == 25
 
-    # Test Case 3: Over-charged Battery capping (3.2V -> 100%) - Edge Case
+    # Test Case 3: Over 100% capping to 100% - Edge Case
     msg_over = ReceiveMessage(
         topic="02/test_device/001122334455/V/A6",
-        payload=b"#20",
+        payload=b"#6E",
         qos=0,
         retain=False,
         subscribed_topic="02/test_device/001122334455/V/A6",
@@ -183,9 +181,8 @@ async def test_battery_sensor() -> None:
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_over)
         assert sensor.native_value == 100
-        assert sensor.extra_state_attributes["voltage"] == 3.2
 
-    # Test Case 4: Deeply discharged Battery capping (2.0V -> 0%) - Edge Case
+    # Test Case 4: 20% battery - Happy Path
     msg_under = ReceiveMessage(
         topic="02/test_device/001122334455/V/A6",
         payload=b"#14",
@@ -196,8 +193,7 @@ async def test_battery_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_under)
-        assert sensor.native_value == 0
-        assert sensor.extra_state_attributes["voltage"] == 2.0
+        assert sensor.native_value == 20
 
 
 @pytest.mark.asyncio
