@@ -12,7 +12,6 @@ from comet_wifi.sensor import (
     CometWifiFirmwareName,
     CometWifiHolidaySensor,
     CometWifiLocalIP,
-    CometWifiUptime,
     CometWifiWifiMac,
 )
 from homeassistant.components.mqtt import ReceiveMessage
@@ -55,8 +54,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state") as mock_write_state:
         subscribe_callback(msg_normal)
-        assert sensor.is_on is False
-        assert sensor.extra_state_attributes["status"] == "Normal"
+        assert sensor.native_value == "Normal"
         mock_write_state.assert_called_once()
 
     # Test Case 2: Calibration Active (0x0006)
@@ -70,8 +68,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_cal)
-        assert sensor.is_on is True
-        assert sensor.extra_state_attributes["status"] == "Calibration Active"
+        assert sensor.native_value == "Calibration Active"
 
     # Test Case 3: Calibration Active (0x0007 - New Discovery)
     msg_cal_trans = ReceiveMessage(
@@ -84,8 +81,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_cal_trans)
-        assert sensor.is_on is True
-        assert sensor.extra_state_attributes["status"] == "Calibration Active"
+        assert sensor.native_value == "Calibration Active"
 
     # Test Case 4: Keylock Active (0x0040 - Non-fault Status update)
     msg_lock = ReceiveMessage(
@@ -98,8 +94,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_lock)
-        assert sensor.is_on is False
-        assert sensor.extra_state_attributes["status"] == "Keylock Active"
+        assert sensor.native_value == "Keylock Active"
 
     # Test Case 5: Real Hardware Fault / Unmapped code (Edge Case)
     msg_fault = ReceiveMessage(
@@ -112,8 +107,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_fault)
-        assert sensor.is_on is True
-        assert sensor.extra_state_attributes["status"] == "Hardware Fault (Mode Code 0099)"
+        assert sensor.native_value == "Hardware Fault (Mode Code 0099)"
 
 
 @pytest.mark.asyncio
@@ -267,36 +261,6 @@ async def test_local_ip_sensor() -> None:
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg)
         assert sensor.native_value == "192.0.2.15"
-
-
-@pytest.mark.asyncio
-async def test_uptime_sensor() -> None:
-    """Test CometWifiUptime parsing behavior."""
-    hass = MagicMock()
-    entry = MagicMock()
-    sensor = CometWifiUptime(hass, entry, "test_device", "001122334455", "Test")
-
-    subscribe_callback: Any = None
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
-        nonlocal subscribe_callback
-        subscribe_callback = callback_func
-        return MagicMock()
-
-    with patch("comet_wifi.sensor.mqtt.async_subscribe", side_effect=mock_subscribe):
-        await sensor.async_added_to_hass()
-
-    # Happy Path: valid uptime payload (e.g. 0x0100 seconds)
-    msg = ReceiveMessage(
-        topic="02/test_device/001122334455/V/B4",
-        payload=b"#00000100",  # 256 seconds
-        qos=0,
-        retain=False,
-        subscribed_topic="02/test_device/001122334455/V/B4",
-        timestamp=0.0,
-    )
-    with patch.object(sensor, "async_write_ha_state"):
-        subscribe_callback(msg)
-        assert sensor.native_value == 256
 
 
 @pytest.mark.asyncio
