@@ -44,7 +44,8 @@ from .const import (
     TOPIC_OPERATING_MODE,
     TOPIC_SYNC,
     TOPIC_TARGET_TEMP,
-    VAL_MODE_CALIBRATION_CMD,
+    VAL_MODE_CALIBRATION_BITS,
+    VAL_MODE_KEYLOCK_ACTIVE,
     VAL_MODE_NORMAL,
     VAL_MODE_WINDOW_OPEN,
 )
@@ -192,14 +193,15 @@ class CometWifiClimate(ClimateEntity):
                 elif suffix == TOPIC_OPERATING_MODE:
                     try:
                         val = int(payload_str, 16)
-                        if val == VAL_MODE_NORMAL:
-                            self._preset_mode = PRESET_NORMAL
-                        elif val == VAL_MODE_WINDOW_OPEN:
-                            self._preset_mode = PRESET_WINDOW_OPEN
-                        elif val == VAL_MODE_CALIBRATION_CMD:
-                            self._preset_mode = PRESET_CALIBRATION
-                        else:
+                        KNOWN_BITS = VAL_MODE_CALIBRATION_BITS | VAL_MODE_KEYLOCK_ACTIVE | VAL_MODE_WINDOW_OPEN
+                        if val & ~KNOWN_BITS:
                             _LOGGER.warning("Unknown operating mode on BD: %s", payload_str)
+                        elif val & VAL_MODE_CALIBRATION_BITS:
+                            self._preset_mode = PRESET_CALIBRATION
+                        elif val & VAL_MODE_WINDOW_OPEN:
+                            self._preset_mode = PRESET_WINDOW_OPEN
+                        elif val == VAL_MODE_NORMAL:
+                            self._preset_mode = PRESET_NORMAL
                     except ValueError:
                         _LOGGER.error("Invalid preset payload: %s", msg.payload)
                 elif suffix in SCHEDULE_TOPICS:

@@ -68,7 +68,7 @@ SYNC_MASK_B0 = 0x00000100  # Unknown / Unmapped register
 SYNC_MASK_B1 = 0x00000200  # Firmware Name string
 SYNC_MASK_B2 = 0x00000400  # Firmware Version number
 SYNC_MASK_B3 = 0x00000800  # WiFi RSSI Signal strength
-SYNC_MASK_B4 = 0x00001000  # Connection status/uptime
+SYNC_MASK_B4 = 0x00001000  # Unknown — only #00000000 observed
 SYNC_MASK_B5 = 0x00002000  # Unknown — always #FF in all observations
 SYNC_MASK_B6 = 0x00004000  # Local IP Config Address
 SYNC_MASK_B7 = 0x00008000  # Time sync downlink topic (T/B7) — not a readable sensor register
@@ -181,11 +181,10 @@ PAYLOAD_SCHEDULE_ON = "#0020000000"
 PAYLOAD_SCHEDULE_OFF = "#2000000000"
 PAYLOAD_CLEAR_HOLIDAY = "#FFFFFFFFFFFFFFFFFF"
 
-# Operating Mode (BD) Numeric Code Values
+# Operating Mode / Status Flags (BD) Bitmask Values
 VAL_MODE_NORMAL = 0x0000
 VAL_MODE_WINDOW_OPEN = 0x0010
-VAL_MODE_CALIBRATION_CMD = 0x0006
-VAL_MODE_CALIBRATION_PHASE = 0x0007
+VAL_MODE_CALIBRATION_BITS = 0x0007  # Mask for all calibration-related bits (0, 1, 2)
 VAL_MODE_KEYLOCK_ACTIVE = 0x0040
 
 # Window Detection Sensitivity Config Options
