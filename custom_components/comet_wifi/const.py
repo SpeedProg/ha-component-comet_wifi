@@ -125,7 +125,6 @@ DEFAULT_MAC_OFFSETS: dict[str, float] = {
     "000000000003": -11.0, # UTC-11
     "000000000004": -12.0, # IDLW (UTC-12) — device subscribes here
 }
-TIME_SYNC_INTERVAL = timedelta(seconds=60)
 
 # Weekly Heating Schedule calculations
 #
