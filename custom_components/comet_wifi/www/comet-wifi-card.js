@@ -222,7 +222,8 @@ class CometWifiCard extends HTMLElement {
 
       this._schedules[day].push({
         time: "12:00",
-        temperature: 20.0
+        temperature: 20.0,
+        comfort_mode: false
       });
       this._renderSetpoints();
     });
@@ -258,7 +259,10 @@ class CometWifiCard extends HTMLElement {
             <span class="field-label">Temp (°C)</span>
             <input type="number" class="setpoint-input temp-input" data-index="${index}" min="7.5" max="28.5" step="0.5" value="${setpoint.temperature}">
           </div>
-
+          <div class="toggle-container">
+            <input type="checkbox" class="comfort-input" data-index="${index}" ${setpoint.comfort_mode ? "checked" : ""}>
+            <span class="field-label">Comfort</span>
+          </div>
         </div>
         <button class="btn btn-danger btn-delete" data-index="${index}">Delete</button>
       </div>
@@ -276,6 +280,13 @@ class CometWifiCard extends HTMLElement {
       input.addEventListener("change", (e) => {
         const idx = e.target.getAttribute("data-index");
         this._schedules[day][idx].temperature = parseFloat(e.target.value);
+      });
+    });
+
+    container.querySelectorAll(".comfort-input").forEach(input => {
+      input.addEventListener("change", (e) => {
+        const idx = e.target.getAttribute("data-index");
+        this._schedules[day][idx].comfort_mode = e.target.checked;
       });
     });
 
@@ -297,7 +308,8 @@ class CometWifiCard extends HTMLElement {
       }
       return {
         time: timeStr,
-        temperature: parseFloat(s.temperature)
+        temperature: parseFloat(s.temperature),
+        comfort_mode: !!s.comfort_mode
       };
     });
 

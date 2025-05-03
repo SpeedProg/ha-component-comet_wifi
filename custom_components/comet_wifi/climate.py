@@ -44,8 +44,7 @@ from .const import (
     TOPIC_OPERATING_MODE,
     TOPIC_SYNC,
     TOPIC_TARGET_TEMP,
-    VAL_MODE_CALIBRATION_BITS,
-    VAL_MODE_KEYLOCK_ACTIVE,
+    VAL_MODE_CALIBRATION_CMD,
     VAL_MODE_NORMAL,
     VAL_MODE_WINDOW_OPEN,
 )
@@ -193,28 +192,22 @@ class CometWifiClimate(ClimateEntity):
                 elif suffix == TOPIC_OPERATING_MODE:
                     try:
                         val = int(payload_str, 16)
-                        KNOWN_BITS = VAL_MODE_CALIBRATION_BITS | VAL_MODE_KEYLOCK_ACTIVE | VAL_MODE_WINDOW_OPEN
-                        if val & ~KNOWN_BITS:
-                            _LOGGER.warning("Unknown operating mode on BD: %s", payload_str)
-                        elif val & VAL_MODE_CALIBRATION_BITS:
-                            self._preset_mode = PRESET_CALIBRATION
-                        elif val & VAL_MODE_WINDOW_OPEN:
-                            self._preset_mode = PRESET_WINDOW_OPEN
-                        elif val == VAL_MODE_NORMAL:
+                        if val == VAL_MODE_NORMAL:
                             self._preset_mode = PRESET_NORMAL
+                        elif val == VAL_MODE_WINDOW_OPEN:
+                            self._preset_mode = PRESET_WINDOW_OPEN
+                        elif val == VAL_MODE_CALIBRATION_CMD:
+                            self._preset_mode = PRESET_CALIBRATION
+                        else:
+                            _LOGGER.warning("Unknown operating mode on BD: %s", payload_str)
                     except ValueError:
                         _LOGGER.error("Invalid preset payload: %s", msg.payload)
                 elif suffix in SCHEDULE_TOPICS:
                     self._decode_schedule(suffix, payload_str)
 
-                # Notify device tracker: COMM-LOSS marks offline, all else marks online
+                # Notify device tracker that this device is alive
                 hass_data = self.hass.data.get(DOMAIN, {})
-                is_comm_loss = suffix == "XX" and payload_str == "COMM-LOSS"
-                if is_comm_loss:
-                    offline_cbs = hass_data.get("tracker_offline_callbacks", {})
-                    if self._unique_id in offline_cbs:
-                        offline_cbs[self._unique_id]()
-                elif "tracker_callbacks" in hass_data and self._unique_id in hass_data["tracker_callbacks"]:
+                if "tracker_callbacks" in hass_data and self._unique_id in hass_data["tracker_callbacks"]:
                     hass_data["tracker_callbacks"][self._unique_id]()
 
                 self.async_write_ha_state()
