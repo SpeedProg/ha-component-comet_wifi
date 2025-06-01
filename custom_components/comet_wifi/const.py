@@ -26,6 +26,8 @@ TOPIC_RSSI = "B3"
 TOPIC_CONNECTION_STATUS = "B4"
 TOPIC_LOCAL_IP = "B6"
 TOPIC_OPERATING_MODE = "BD"
+TOPIC_WIFI_MAC = "BA"
+TOPIC_AP_SECURITY = "BF"
 
 # MQTT discovery and broadcast parameters
 DISCOVERY_TOPIC_WILDCARD = "02/+/+/V/#"
@@ -62,19 +64,19 @@ SYNC_MASK_AC = 0x00100000  # Friday heating schedule
 SYNC_MASK_AD = 0x00200000  # Saturday heating schedule
 SYNC_MASK_AE = 0x00400000  # Sunday heating schedule
 SYNC_MASK_AF = 0x00800000  # Sync/Ack Heartbeat Status
-SYNC_MASK_B0 = 0x00000100  # UUID/Cloud account ID
+SYNC_MASK_B0 = 0x00000100  # Unknown / Unmapped register
 SYNC_MASK_B1 = 0x00000200  # Firmware Name string
 SYNC_MASK_B2 = 0x00000400  # Firmware Version number
 SYNC_MASK_B3 = 0x00000800  # WiFi RSSI Signal strength
-SYNC_MASK_B4 = 0x00001000  # Connection status/uptime
-SYNC_MASK_B5 = 0x00002000  # Status byte
+SYNC_MASK_B4 = 0x00001000  # Unknown — only #00000000 observed
+SYNC_MASK_B5 = 0x00002000  # Unknown — always #FF in all observations
 SYNC_MASK_B6 = 0x00004000  # Local IP Config Address
-SYNC_MASK_B7 = 0x00008000  # WiFi status flag
+SYNC_MASK_B7 = 0x00008000  # Time sync downlink topic (T/B7) — not a readable sensor register
 SYNC_MASK_BA = 0x00000004  # Wi-Fi MAC Address
-SYNC_MASK_BB = 0x00000008  # Status flag
-SYNC_MASK_BC = 0x00000010  # Config byte
+SYNC_MASK_BB = 0x00000008  # Unknown — always #00 in all observations
+SYNC_MASK_BC = 0x00000010  # Unknown — always #FF in all observations
 SYNC_MASK_BD = 0x00000020  # Operating Mode
-SYNC_MASK_BE = 0x00000040  # Sensor info
+SYNC_MASK_BE = 0x00000040  # Unknown — observed #FF64, #FF61, #FF62, #FF63
 SYNC_MASK_BF = 0x00000080  # Wi-Fi AP Security capabilities
 
 # Calculated/combined bitmasks as integers
@@ -106,7 +108,6 @@ SYNC_ALL = (
     | SYNC_MASK_B4
     | SYNC_MASK_B5
     | SYNC_MASK_B6
-    | SYNC_MASK_B7
     | SYNC_MASK_BA
     | SYNC_MASK_BB
     | SYNC_MASK_BC
@@ -124,7 +125,6 @@ DEFAULT_MAC_OFFSETS: dict[str, float] = {
     "000000000003": -11.0, # UTC-11
     "000000000004": -12.0, # IDLW (UTC-12) — device subscribes here
 }
-TIME_SYNC_INTERVAL = timedelta(seconds=60)
 
 # Weekly Heating Schedule calculations
 #
@@ -180,11 +180,10 @@ PAYLOAD_SCHEDULE_ON = "#0020000000"
 PAYLOAD_SCHEDULE_OFF = "#2000000000"
 PAYLOAD_CLEAR_HOLIDAY = "#FFFFFFFFFFFFFFFFFF"
 
-# Operating Mode (BD) Numeric Code Values
+# Operating Mode / Status Flags (BD) Bitmask Values
 VAL_MODE_NORMAL = 0x0000
 VAL_MODE_WINDOW_OPEN = 0x0010
-VAL_MODE_CALIBRATION_CMD = 0x0006
-VAL_MODE_CALIBRATION_PHASE = 0x0007
+VAL_MODE_CALIBRATION_BITS = 0x0007  # Mask for all calibration-related bits (0, 1, 2)
 VAL_MODE_KEYLOCK_ACTIVE = 0x0040
 
 # Window Detection Sensitivity Config Options
@@ -217,9 +216,6 @@ STEP_TEMP_OFFSET = 0.5
 MIN_WINDOW_DURATION = 10.0
 MAX_WINDOW_DURATION = 60.0
 STEP_WINDOW_DURATION = 1.0
-
-BATTERY_MIN_VOLTAGE = 2.5
-BATTERY_MAX_VOLTAGE = 3.0
 
 # Connectivity & Device Tracker Configuration
 OFFLINE_TIMEOUT = timedelta(hours=12)

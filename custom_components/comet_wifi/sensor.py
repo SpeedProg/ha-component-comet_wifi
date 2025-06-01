@@ -6,7 +6,6 @@ import logging
 
 from homeassistant.components import mqtt
 from homeassistant.components.binary_sensor import (
-    BinarySensorDeviceClass,
     BinarySensorEntity,
 )
 from homeassistant.components.mqtt import ReceiveMessage
@@ -20,28 +19,25 @@ from homeassistant.const import (
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
-    UnitOfTime,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
-    BATTERY_MAX_VOLTAGE,
-    BATTERY_MIN_VOLTAGE,
     DOMAIN,
     NAMESPACE_VALUE,
-    TOPIC_CONNECTION_STATUS,
+    TOPIC_AP_SECURITY,
     TOPIC_DEVICE_CLOCK,
+    TOPIC_FIRMWARE_NAME,
     TOPIC_HARDWARE_CONFIG,
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_LOCAL_IP,
     TOPIC_OPERATING_MODE,
     TOPIC_RSSI,
-    VAL_MODE_CALIBRATION_CMD,
-    VAL_MODE_CALIBRATION_PHASE,
+    TOPIC_WIFI_MAC,
+    VAL_MODE_CALIBRATION_BITS,
     VAL_MODE_KEYLOCK_ACTIVE,
-    VAL_MODE_NORMAL,
     VAL_MODE_WINDOW_OPEN,
 )
 from .helpers import decode_payload, make_topic
@@ -66,8 +62,10 @@ async def async_setup_entry(
             CometWifiFaultSensor(hass, config_entry, device_id, mac, name),
             CometWifiDeviceClock(hass, config_entry, device_id, mac, name),
             CometWifiLocalIP(hass, config_entry, device_id, mac, name),
-            CometWifiUptime(hass, config_entry, device_id, mac, name),
             CometWifiHolidaySensor(hass, config_entry, device_id, mac, name),
+            CometWifiFirmwareName(hass, config_entry, device_id, mac, name),
+            CometWifiWifiMac(hass, config_entry, device_id, mac, name),
+            CometWifiAPSecurity(hass, config_entry, device_id, mac, name),
         ]
     )
 
@@ -174,7 +172,6 @@ class CometWifiBatterySensor(SensorEntity):
         self._device_name = name
 
         self._native_value: int | None = None
-        self._voltage: float | None = None
 
     @property
     def unique_id(self) -> str:
@@ -194,12 +191,7 @@ class CometWifiBatterySensor(SensorEntity):
         """Return native value."""
         return self._native_value
 
-    @property
-    def extra_state_attributes(self) -> dict[str, float]:
-        """Return diagnostic attributes."""
-        if self._voltage is not None:
-            return {"voltage": self._voltage}
-        return {}
+
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to Battery Config topic."""
@@ -209,11 +201,7 @@ class CometWifiBatterySensor(SensorEntity):
             payload = decode_payload(msg.payload)
             try:
                 val = int(payload, 16)
-                self._voltage = val / 10.0
-                # Map min to 0% and max to 100%
-                span = BATTERY_MAX_VOLTAGE - BATTERY_MIN_VOLTAGE
-                pct = int((self._voltage - BATTERY_MIN_VOLTAGE) / span * 100.0)
-                self._native_value = max(0, min(100, pct))
+                self._native_value = min(100, val)
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid battery voltage payload: %s", msg.payload)
@@ -227,12 +215,11 @@ class CometWifiBatterySensor(SensorEntity):
         )
 
 
-class CometWifiFaultSensor(BinarySensorEntity):
-    """Binary sensor for fault and calibration diagnostics."""
+class CometWifiFaultSensor(SensorEntity):
+    """Sensor for operating mode status display."""
 
     _attr_has_entity_name = True
-    _attr_name = "Status Fault"
-    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_name = "Operating Mode"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(
@@ -243,7 +230,7 @@ class CometWifiFaultSensor(BinarySensorEntity):
         mac: str,
         name: str,
     ) -> None:
-        """Initialize the binary fault sensor."""
+        """Initialize the operating mode sensor."""
         self.hass = hass
         self._entry = entry
         self._device_id = device_id
@@ -251,8 +238,7 @@ class CometWifiFaultSensor(BinarySensorEntity):
         self._unique_id = f"{device_id}_{mac}_fault"
         self._device_name = name
 
-        self._is_on = False
-        self._status = "Normal"
+        self._attr_native_value = "Normal"
 
     @property
     def unique_id(self) -> str:
@@ -267,16 +253,6 @@ class CometWifiFaultSensor(BinarySensorEntity):
             name=self._device_name,
         )
 
-    @property
-    def is_on(self) -> bool:
-        """Return true if active fault/problem exists."""
-        return self._is_on
-
-    @property
-    def extra_state_attributes(self) -> dict[str, str]:
-        """Return diagnostic status description."""
-        return {"status": self._status}
-
     async def async_added_to_hass(self) -> None:
         """Subscribe to operating mode updates."""
 
@@ -285,21 +261,17 @@ class CometWifiFaultSensor(BinarySensorEntity):
             payload = decode_payload(msg.payload)
             try:
                 val = int(payload, 16)
-                if val in (VAL_MODE_CALIBRATION_CMD, VAL_MODE_CALIBRATION_PHASE):
-                    # Calibration mode active (diagnostic warning, not a hardware fault)
-                    self._is_on = True
-                    self._status = "Calibration Active"
-                elif val == VAL_MODE_KEYLOCK_ACTIVE:
-                    # Keylock active (status update, not a hardware fault)
-                    self._is_on = False
-                    self._status = "Keylock Active"
-                elif val != VAL_MODE_NORMAL and val != VAL_MODE_WINDOW_OPEN:
-                    # Any other mode code than normal or window open represents a fault
-                    self._is_on = True
-                    self._status = f"Hardware Fault (Mode Code {payload})"
+                KNOWN_BITS = VAL_MODE_CALIBRATION_BITS | VAL_MODE_KEYLOCK_ACTIVE | VAL_MODE_WINDOW_OPEN
+                if val & ~KNOWN_BITS:
+                    self._attr_native_value = f"Hardware Fault (Mode Code {payload})"
+                elif val & VAL_MODE_CALIBRATION_BITS:
+                    self._attr_native_value = "Calibration Active"
+                elif val & VAL_MODE_KEYLOCK_ACTIVE:
+                    self._attr_native_value = "Keylock Active"
+                elif val & VAL_MODE_WINDOW_OPEN:
+                    self._attr_native_value = "Window Open"
                 else:
-                    self._is_on = False
-                    self._status = "Normal"
+                    self._attr_native_value = "Normal"
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid operating mode payload: %s", msg.payload)
@@ -454,72 +426,6 @@ class CometWifiLocalIP(SensorEntity):
         )
 
 
-class CometWifiUptime(SensorEntity):
-    """Uptime sensor."""
-
-    _attr_has_entity_name = True
-    _attr_name = "Uptime"
-    _attr_icon = "mdi:timer-outline"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
-
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        entry: ConfigEntry,
-        device_id: str,
-        mac: str,
-        name: str,
-    ) -> None:
-        """Initialize the uptime sensor."""
-        self.hass = hass
-        self._entry = entry
-        self._device_id = device_id
-        self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_uptime"
-        self._device_name = name
-
-        self._native_value: int | None = None
-
-    @property
-    def unique_id(self) -> str:
-        """Return unique ID."""
-        return self._unique_id
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
-            name=self._device_name,
-        )
-
-    @property
-    def native_value(self) -> int | None:
-        """Return native value."""
-        return self._native_value
-
-    async def async_added_to_hass(self) -> None:
-        """Subscribe to Connection Status/Uptime topic."""
-
-        @callback
-        def async_uptime_received(msg: ReceiveMessage) -> None:
-            payload = decode_payload(msg.payload)
-            try:
-                self._native_value = int(payload.lstrip("#"), 16)
-                self.async_write_ha_state()
-            except ValueError:
-                _LOGGER.error("Invalid connection status/uptime payload: %s", msg.payload)
-
-        self.async_on_remove(
-            await mqtt.async_subscribe(
-                self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_CONNECTION_STATUS),
-                async_uptime_received,
-            )
-        )
-
-
 class CometWifiHolidaySensor(BinarySensorEntity):
     """Binary sensor representing whether holiday mode is active."""
 
@@ -612,5 +518,197 @@ class CometWifiHolidaySensor(BinarySensorEntity):
                 self.hass,
                 make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG),
                 async_holiday_received,
+            )
+        )
+
+
+class CometWifiFirmwareName(SensorEntity):
+    """Firmware name string (register B1) decoded from hex."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Firmware Name"
+    _attr_icon = "mdi:counter"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the firmware name sensor."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_firmware_name"
+        self._device_name = name
+
+        self._native_value: str | None = None
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to firmware name topic."""
+
+        @callback
+        def async_firmware_name_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            try:
+                self._native_value = bytes.fromhex(payload).decode("ascii").strip()
+                self.async_write_ha_state()
+            except (ValueError, UnicodeDecodeError):
+                _LOGGER.error("Invalid firmware name payload: %s", msg.payload)
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_NAME),
+                async_firmware_name_received,
+            )
+        )
+
+
+class CometWifiWifiMac(SensorEntity):
+    """Wi-Fi MAC address (register BA) as a readable string."""
+
+    _attr_has_entity_name = True
+    _attr_name = "WiFi MAC Address"
+    _attr_icon = "mdi:network-outline"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the WiFi MAC sensor."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_wifi_mac"
+        self._device_name = name
+
+        self._native_value: str | None = None
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to WiFi MAC topic."""
+
+        @callback
+        def async_wifi_mac_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            self._native_value = payload.upper()
+            self.async_write_ha_state()
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_WIFI_MAC),
+                async_wifi_mac_received,
+            )
+        )
+
+
+class CometWifiAPSecurity(SensorEntity):
+    """Wi-Fi AP security capabilities (register BF) decoded from hex."""
+
+    _attr_has_entity_name = True
+    _attr_name = "WiFi Security"
+    _attr_icon = "mdi:wifi-lock"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        device_id: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize the AP security sensor."""
+        self.hass = hass
+        self._entry = entry
+        self._device_id = device_id
+        self._mac = mac
+        self._unique_id = f"{device_id}_{mac}_ap_security"
+        self._device_name = name
+
+        self._native_value: str | None = None
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            name=self._device_name,
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to AP security topic."""
+
+        @callback
+        def async_ap_security_received(msg: ReceiveMessage) -> None:
+            payload = decode_payload(msg.payload)
+            try:
+                self._native_value = bytes.fromhex(payload).decode("ascii").strip()
+                self.async_write_ha_state()
+            except (ValueError, UnicodeDecodeError):
+                _LOGGER.error("Invalid AP security payload: %s", msg.payload)
+
+        self.async_on_remove(
+            await mqtt.async_subscribe(
+                self.hass,
+                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_AP_SECURITY),
+                async_ap_security_received,
             )
         )

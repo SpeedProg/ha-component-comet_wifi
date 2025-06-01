@@ -97,11 +97,13 @@ class CometWifiDeviceTracker(TrackerEntity):
         """Register tracker callback and periodic offline check."""
         # Register callback so the climate entity can signal activity
         self.hass.data[DOMAIN].setdefault("tracker_callbacks", {})[self._unique_id] = self._update_last_seen
+        self.hass.data[DOMAIN].setdefault("tracker_offline_callbacks", {})[self._unique_id] = self._mark_offline
 
-        # Clean up the callback entry when this entity is removed so hass.data
-        # doesn't retain a stale reference after unload
+        # Clean up the callback entries when this entity is removed so hass.data
+        # doesn't retain stale references after unload
         def _remove_tracker_callback() -> None:
             self.hass.data.get(DOMAIN, {}).get("tracker_callbacks", {}).pop(self._unique_id, None)
+            self.hass.data.get(DOMAIN, {}).get("tracker_offline_callbacks", {}).pop(self._unique_id, None)
 
         self.async_on_remove(_remove_tracker_callback)
 
@@ -118,6 +120,15 @@ class CometWifiDeviceTracker(TrackerEntity):
         if not self._is_online:
             self._is_online = True
             _LOGGER.info("Eurotronic Comet WiFi (%s) is ONLINE", self._device_id)
+        self.async_write_ha_state()
+
+    @callback
+    def _mark_offline(self) -> None:
+        """Mark device offline immediately (triggered by COMM-LOSS)."""
+        self._last_seen = dt_util.utcnow()
+        if self._is_online:
+            self._is_online = False
+            _LOGGER.warning("Eurotronic Comet WiFi (%s) reported COMM-LOSS", self._device_id)
         self.async_write_ha_state()
 
     @callback

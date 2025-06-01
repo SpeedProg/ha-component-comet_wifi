@@ -5,12 +5,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from comet_wifi.sensor import (
+    CometWifiAPSecurity,
     CometWifiBatterySensor,
     CometWifiDeviceClock,
     CometWifiFaultSensor,
+    CometWifiFirmwareName,
     CometWifiHolidaySensor,
     CometWifiLocalIP,
-    CometWifiUptime,
+    CometWifiWifiMac,
 )
 from homeassistant.components.mqtt import ReceiveMessage
 
@@ -52,8 +54,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state") as mock_write_state:
         subscribe_callback(msg_normal)
-        assert sensor.is_on is False
-        assert sensor.extra_state_attributes["status"] == "Normal"
+        assert sensor.native_value == "Normal"
         mock_write_state.assert_called_once()
 
     # Test Case 2: Calibration Active (0x0006)
@@ -67,8 +68,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_cal)
-        assert sensor.is_on is True
-        assert sensor.extra_state_attributes["status"] == "Calibration Active"
+        assert sensor.native_value == "Calibration Active"
 
     # Test Case 3: Calibration Active (0x0007 - New Discovery)
     msg_cal_trans = ReceiveMessage(
@@ -81,8 +81,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_cal_trans)
-        assert sensor.is_on is True
-        assert sensor.extra_state_attributes["status"] == "Calibration Active"
+        assert sensor.native_value == "Calibration Active"
 
     # Test Case 4: Keylock Active (0x0040 - Non-fault Status update)
     msg_lock = ReceiveMessage(
@@ -95,8 +94,7 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_lock)
-        assert sensor.is_on is False
-        assert sensor.extra_state_attributes["status"] == "Keylock Active"
+        assert sensor.native_value == "Keylock Active"
 
     # Test Case 5: Real Hardware Fault / Unmapped code (Edge Case)
     msg_fault = ReceiveMessage(
@@ -109,13 +107,12 @@ async def test_fault_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_fault)
-        assert sensor.is_on is True
-        assert sensor.extra_state_attributes["status"] == "Hardware Fault (Mode Code 0099)"
+        assert sensor.native_value == "Hardware Fault (Mode Code 0099)"
 
 
 @pytest.mark.asyncio
 async def test_battery_sensor() -> None:
-    """Test CometWifiBatterySensor percentage mapping and voltage calculation."""
+    """Test CometWifiBatterySensor direct hex percentage decoding."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -139,7 +136,7 @@ async def test_battery_sensor() -> None:
 
     assert subscribe_callback is not None
 
-    # Test Case 1: Fresh Battery (3.0V -> 100%) - Happy Path
+    # Test Case 1: 30% battery - Happy Path
     msg_fresh = ReceiveMessage(
         topic="02/test_device/001122334455/V/A6",
         payload=b"#1E",
@@ -150,11 +147,10 @@ async def test_battery_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state") as mock_write_state:
         subscribe_callback(msg_fresh)
-        assert sensor.native_value == 100
-        assert sensor.extra_state_attributes["voltage"] == 3.0
+        assert sensor.native_value == 30
         mock_write_state.assert_called_once()
 
-    # Test Case 2: Depleted Battery (2.5V -> 0%) - Happy Path
+    # Test Case 2: 25% battery - Happy Path
     msg_depleted = ReceiveMessage(
         topic="02/test_device/001122334455/V/A6",
         payload=b"#19",
@@ -165,13 +161,12 @@ async def test_battery_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_depleted)
-        assert sensor.native_value == 0
-        assert sensor.extra_state_attributes["voltage"] == 2.5
+        assert sensor.native_value == 25
 
-    # Test Case 3: Over-charged Battery capping (3.2V -> 100%) - Edge Case
+    # Test Case 3: Over 100% capping to 100% - Edge Case
     msg_over = ReceiveMessage(
         topic="02/test_device/001122334455/V/A6",
-        payload=b"#20",
+        payload=b"#6E",
         qos=0,
         retain=False,
         subscribed_topic="02/test_device/001122334455/V/A6",
@@ -180,9 +175,8 @@ async def test_battery_sensor() -> None:
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_over)
         assert sensor.native_value == 100
-        assert sensor.extra_state_attributes["voltage"] == 3.2
 
-    # Test Case 4: Deeply discharged Battery capping (2.0V -> 0%) - Edge Case
+    # Test Case 4: 20% battery - Happy Path
     msg_under = ReceiveMessage(
         topic="02/test_device/001122334455/V/A6",
         payload=b"#14",
@@ -193,8 +187,7 @@ async def test_battery_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_under)
-        assert sensor.native_value == 0
-        assert sensor.extra_state_attributes["voltage"] == 2.0
+        assert sensor.native_value == 20
 
 
 @pytest.mark.asyncio
@@ -271,36 +264,6 @@ async def test_local_ip_sensor() -> None:
 
 
 @pytest.mark.asyncio
-async def test_uptime_sensor() -> None:
-    """Test CometWifiUptime parsing behavior."""
-    hass = MagicMock()
-    entry = MagicMock()
-    sensor = CometWifiUptime(hass, entry, "test_device", "001122334455", "Test")
-
-    subscribe_callback: Any = None
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
-        nonlocal subscribe_callback
-        subscribe_callback = callback_func
-        return MagicMock()
-
-    with patch("comet_wifi.sensor.mqtt.async_subscribe", side_effect=mock_subscribe):
-        await sensor.async_added_to_hass()
-
-    # Happy Path: valid uptime payload (e.g. 0x0100 seconds)
-    msg = ReceiveMessage(
-        topic="02/test_device/001122334455/V/B4",
-        payload=b"#00000100",  # 256 seconds
-        qos=0,
-        retain=False,
-        subscribed_topic="02/test_device/001122334455/V/B4",
-        timestamp=0.0,
-    )
-    with patch.object(sensor, "async_write_ha_state"):
-        subscribe_callback(msg)
-        assert sensor.native_value == 256
-
-
-@pytest.mark.asyncio
 async def test_holiday_sensor() -> None:
     """Test CometWifiHolidaySensor behavior."""
     hass = MagicMock()
@@ -345,3 +308,93 @@ async def test_holiday_sensor() -> None:
         subscribe_callback(msg_cleared)
         assert sensor.is_on is False
         assert sensor.extra_state_attributes == {}
+
+
+@pytest.mark.asyncio
+async def test_firmware_name_sensor() -> None:
+    """Test CometWifiFirmwareName hex-to-ASCII decoding."""
+    hass = MagicMock()
+    entry = MagicMock()
+    sensor = CometWifiFirmwareName(hass, entry, "test_device", "001122334455", "Test")
+
+    subscribe_callback: Any = None
+
+    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal subscribe_callback
+        subscribe_callback = callback_func
+        return MagicMock()
+
+    with patch("comet_wifi.sensor.mqtt.async_subscribe", side_effect=mock_subscribe):
+        await sensor.async_added_to_hass()
+
+    msg = ReceiveMessage(
+        topic="02/test_device/001122334455/V/B1",
+        payload=b"#436F6D65742057696669205665722E20362E31",
+        qos=0,
+        retain=False,
+        subscribed_topic="02/test_device/001122334455/V/B1",
+        timestamp=0.0,
+    )
+    with patch.object(sensor, "async_write_ha_state"):
+        subscribe_callback(msg)
+        assert sensor.native_value == "Comet Wifi Ver. 6.1"
+
+
+@pytest.mark.asyncio
+async def test_wifi_mac_sensor() -> None:
+    """Test CometWifiWifiMac raw string display."""
+    hass = MagicMock()
+    entry = MagicMock()
+    sensor = CometWifiWifiMac(hass, entry, "test_device", "001122334455", "Test")
+
+    subscribe_callback: Any = None
+
+    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal subscribe_callback
+        subscribe_callback = callback_func
+        return MagicMock()
+
+    with patch("comet_wifi.sensor.mqtt.async_subscribe", side_effect=mock_subscribe):
+        await sensor.async_added_to_hass()
+
+    msg = ReceiveMessage(
+        topic="02/test_device/001122334455/V/BA",
+        payload=b"#00:11:22:33:44:55",
+        qos=0,
+        retain=False,
+        subscribed_topic="02/test_device/001122334455/V/BA",
+        timestamp=0.0,
+    )
+    with patch.object(sensor, "async_write_ha_state"):
+        subscribe_callback(msg)
+        assert sensor.native_value == "00:11:22:33:44:55"
+
+
+@pytest.mark.asyncio
+async def test_ap_security_sensor() -> None:
+    """Test CometWifiAPSecurity hex-to-ASCII decoding."""
+    hass = MagicMock()
+    entry = MagicMock()
+    sensor = CometWifiAPSecurity(hass, entry, "test_device", "001122334455", "Test")
+
+    subscribe_callback: Any = None
+
+    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal subscribe_callback
+        subscribe_callback = callback_func
+        return MagicMock()
+
+    with patch("comet_wifi.sensor.mqtt.async_subscribe", side_effect=mock_subscribe):
+        await sensor.async_added_to_hass()
+
+    msg = ReceiveMessage(
+        topic="02/test_device/001122334455/V/BF",
+        payload=b"#5B575041322D50534B2D43434D505D5B4553535D",
+        qos=0,
+        retain=False,
+        subscribed_topic="02/test_device/001122334455/V/BF",
+        timestamp=0.0,
+    )
+    with patch.object(sensor, "async_write_ha_state"):
+        subscribe_callback(msg)
+        assert sensor.native_value == "[WPA2-PSK-CCMP][ESS]"

@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
@@ -40,7 +40,6 @@ from .const import (
     SUB_SLOT_MINUTES,
     SUB_SLOT_SHIFT,
     SYNC_ALL,
-    TIME_SYNC_INTERVAL,
     TOPIC_FIRMWARE_VERSION,
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
@@ -202,11 +201,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             except Exception as ex:  # pylint: disable=broad-except
                 _LOGGER.warning("Failed to broadcast time sync to %s: %s", topic, ex)
 
-    # Trigger initial time sync broadcast when MQTT is ready
-    hass.async_create_task(async_send_time_sync())
-
-    # Schedule periodic task
-    async_track_time_interval(hass, async_send_time_sync, TIME_SYNC_INTERVAL)
+    # Schedule periodic time sync at the start of each minute
+    async_track_utc_time_change(hass, async_send_time_sync, second=0)
 
     return True
 

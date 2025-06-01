@@ -130,8 +130,8 @@ async def test_schedule_decoding_weekdays() -> None:
         ][0]
 
         # Monday payload: #07A41838
-        # Setpoint 1: 05:00 (aligns to 04:40) 18.0C (Comfort active, A4 & 0x3F = 36 -> 18.0)
-        # Setpoint 2: 16:00 (aligns to 16:00) 28.0C (Comfort inactive, 38 & 0x3F = 56 -> 28.0)
+        # Setpoint 1: 05:00 (aligns to 04:40) 18.0C (sub-slot 2, A4 & 0x3F = 36 -> 18.0)
+        # Setpoint 2: 16:00 (aligns to 16:00) 28.0C (sub-slot 0, 38 & 0x3F = 56 -> 28.0)
         msg = ReceiveMessage(
             topic="02/test_device/001122334455/V/A8",
             payload=b"#07A41838",
@@ -157,7 +157,7 @@ async def test_schedule_decoding_weekdays() -> None:
 
 @pytest.mark.asyncio
 async def test_schedule_decoding_weekends() -> None:
-    """Test decoding weekend schedules with 4 setpoints and bit 6 flags."""
+    """Test decoding weekend schedules with 4 setpoints."""
     hass = MagicMock()
     entry = MagicMock()
     hass.data = {DOMAIN: {}}
@@ -195,7 +195,7 @@ async def test_schedule_decoding_weekends() -> None:
         # D51E: slot=0xD5=213, interval=33, base=1320min=22:00
         #   temp 1E -> sub_slot=0, time=22:00, temp=0x1E=30/2=15.0C
         # D7B9: slot=0xD7=215, interval=35, base=1400min=23:20
-        #   temp B9 -> sub_slot=(B9>>6)&3=2, offset=20min, time=23:40, temp=0x39=57/2=28.5C (ON)
+        #   temp B9 -> sub_slot=(B9>>6)&3=2, offset=20min, time=23:40, temp=0x39=57/2=28.5C
         schedules = climate.extra_state_attributes
         saturday_schedule = schedules["schedule_saturday"]
         assert len(saturday_schedule) == 4
