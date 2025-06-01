@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import timedelta
 from pathlib import Path  # stdlib — must precede third-party imports (PEP 8 / isort)
 
 import voluptuous as vol
 from homeassistant.components import mqtt
+from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
@@ -143,17 +145,25 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN]["discovered_devices"] = set()
 
-    # Register static path for Lovelace custom card
+    # Register static paths and inject Lovelace custom cards
+    manifest_path = Path(__file__).parent / "manifest.json"
+    version = json.loads(manifest_path.read_text()).get("version", "1.0.0")
+
     www_path = Path(__file__).parent / "www"
-    await hass.http.async_register_static_paths(
-        [
-            StaticPathConfig(
-                url_path="/comet_wifi",
-                path=str(www_path),
-                cache_headers=False,
-            )
-        ]
-    )
+    card_files = ["comet-wifi-card.js", "comet-wifi-holiday-card.js"]
+
+    static_configs = [
+        StaticPathConfig(
+            url_path=f"/{DOMAIN}/{filename}",
+            absolute_path=str(www_path / filename),
+            cache_headers=True,
+        )
+        for filename in card_files
+    ]
+    await hass.http.async_register_static_paths(static_configs)
+
+    for filename in card_files:
+        add_extra_js_url(hass, f"/{DOMAIN}/{filename}?v={version}")
 
     # Wildcard listener to auto-detect devices
     # Listen on discovery wildcard to parse Device ID and MAC address
