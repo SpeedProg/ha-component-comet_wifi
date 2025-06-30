@@ -50,6 +50,9 @@ from .helpers import decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
+_MANIFEST = Path(__file__).parent / "manifest.json"
+__VERSION__ = json.loads(_MANIFEST.read_text()).get("version", "1.0.0")
+
 # Guard set for COMM-TEST reflection: tracks (device_id, mac) pairs currently
 # being reflected to prevent echo loops when our own reflection arrives.
 _COMM_TEST_IN_PROGRESS: set[tuple[str, str]] = set()
@@ -146,16 +149,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data[DOMAIN]["discovered_devices"] = set()
 
     # Register static paths and inject Lovelace custom cards
-    manifest_path = Path(__file__).parent / "manifest.json"
-    version = json.loads(manifest_path.read_text()).get("version", "1.0.0")
-
     www_path = Path(__file__).parent / "www"
     card_files = ["comet-wifi-card.js", "comet-wifi-holiday-card.js"]
 
     static_configs = [
         StaticPathConfig(
             url_path=f"/{DOMAIN}/{filename}",
-            absolute_path=str(www_path / filename),
+            path=str(www_path / filename),
             cache_headers=True,
         )
         for filename in card_files
@@ -163,7 +163,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await hass.http.async_register_static_paths(static_configs)
 
     for filename in card_files:
-        add_extra_js_url(hass, f"/{DOMAIN}/{filename}?v={version}")
+        add_extra_js_url(hass, f"/{DOMAIN}/{filename}?v={__VERSION__}")
 
     # Wildcard listener to auto-detect devices
     # Listen on discovery wildcard to parse Device ID and MAC address
