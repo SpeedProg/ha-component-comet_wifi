@@ -146,7 +146,7 @@ class CometWifiRSSI(SensorEntity):
 
 
 class CometWifiBatterySensor(SensorEntity):
-    """Battery percentage sensor based on voltage."""
+    """Battery percentage sensor (direct hex percentage from A6 register)."""
 
     _attr_has_entity_name = True
     _attr_name = "Battery"
