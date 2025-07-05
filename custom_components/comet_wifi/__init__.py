@@ -256,7 +256,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def async_firmware_received(msg: ReceiveMessage) -> None:
         payload = decode_payload(msg.payload)
         try:
-            val = bytes.fromhex(payload.lstrip("#")).decode("ascii").strip()
+            val = bytes.fromhex(payload).decode("ascii").strip()
             _LOGGER.info("Decoded firmware version for %s: %s", device_id, val)
             device_registry = dr.async_get(hass)
             device = device_registry.async_get_device(identifiers={(DOMAIN, f"{device_id}_{mac}")})

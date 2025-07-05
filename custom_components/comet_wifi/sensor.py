@@ -335,7 +335,7 @@ class CometWifiDeviceClock(SensorEntity):
         @callback
         def async_clock_received(msg: ReceiveMessage) -> None:
             payload = decode_payload(msg.payload)
-            hex_str = payload.lstrip("#")
+            hex_str = payload
             if len(hex_str) == 10:
                 try:
                     minute = int(hex_str[0:2], 16)
@@ -408,7 +408,7 @@ class CometWifiLocalIP(SensorEntity):
         @callback
         def async_ip_received(msg: ReceiveMessage) -> None:
             payload = decode_payload(msg.payload)
-            hex_str = payload.lstrip("#")
+            hex_str = payload
             if len(hex_str) >= 10:
                 try:
                     ip_bytes = [int(hex_str[i:i+2], 16) for i in range(2, 10, 2)]
@@ -481,7 +481,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
         @callback
         def async_holiday_received(msg: ReceiveMessage) -> None:
             payload = decode_payload(msg.payload)
-            hex_str = payload.lstrip("#")
+            hex_str = payload
             if hex_str.upper() == "FFFFFFFFFFFFFFFFFF":
                 self._is_on = False
                 self._attributes = {}

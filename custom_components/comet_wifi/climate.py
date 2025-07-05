@@ -233,7 +233,7 @@ class CometWifiClimate(ClimateEntity):
         """Decode daily heating schedules from raw hex payload."""
         day_index = SCHEDULE_TOPICS.index(suffix)
         day_name = DAYS_OF_WEEK[day_index]
-        hex_data = payload.lstrip("#")
+        hex_data = payload
 
         # Split into 2-byte chunk pairs (4 hex characters each)
         setpoints: list[dict[str, str | float]] = []
