@@ -107,6 +107,7 @@ class CometWifiWindowSensitivity(SelectEntity):
                     sens_byte = payload[0:2]
                     self._duration_minutes = int(payload[2:4], 16)
                     self._current_option = SENSITIVITY_MAP.get(sens_byte, DEFAULT_SENSITIVITY)
+                    _LOGGER.debug("Window sensitivity updated: %s", self._current_option)
                     self.async_write_ha_state()
                 except ValueError:
                     _LOGGER.error("Invalid window config sensitivity payload: %s", msg.payload)

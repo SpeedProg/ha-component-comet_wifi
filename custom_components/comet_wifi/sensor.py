@@ -263,6 +263,7 @@ class CometWifiFaultSensor(SensorEntity):
                 val = int(payload, 16)
                 KNOWN_BITS = VAL_MODE_CALIBRATION_BITS | VAL_MODE_KEYLOCK_ACTIVE | VAL_MODE_WINDOW_OPEN
                 if val & ~KNOWN_BITS:
+                    _LOGGER.warning("Unknown operating mode bits 0x%04X on %s/%s", val, self._device_id, self._mac)
                     self._attr_native_value = f"Hardware Fault (Mode Code {payload})"
                 elif val & VAL_MODE_CALIBRATION_BITS:
                     self._attr_native_value = "Calibration Active"

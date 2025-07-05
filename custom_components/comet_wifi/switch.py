@@ -179,6 +179,7 @@ class CometWifiSwitch(SwitchEntity):
                 val = int(payload, 16)
                 is_set = bool(val & self._bitmask)
                 self._is_on = not is_set if self._invert else is_set
+                _LOGGER.debug("%s state updated via MQTT: %s", self._attr_name, self._is_on)
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid settings mask payload: %s", msg.payload)

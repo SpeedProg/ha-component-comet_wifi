@@ -90,4 +90,5 @@ class CometWifiClearScheduleButton(ButtonEntity):
 
         # Post-command settings sync
         sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        _LOGGER.debug("Schedule clear sync sent to %s", sync_topic)
         await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1)

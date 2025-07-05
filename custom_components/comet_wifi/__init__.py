@@ -63,11 +63,11 @@ async def _do_comm_test_reflect(
 ) -> None:
     try:
         reflect_topic = f"02/{device_id}/{mac}/{NAMESPACE_SET}/XX"
-        _LOGGER.warning("Reflecting COMM-TEST for %s/%s on %s", device_id, mac, reflect_topic)
+        _LOGGER.debug("Reflecting COMM-TEST for %s/%s on %s", device_id, mac, reflect_topic)
         await mqtt.async_publish(hass, reflect_topic, "#COMM-TEST", qos=2)
         _LOGGER.debug("COMM-TEST reflection succeeded for %s/%s", device_id, mac)
     except Exception as ex:
-        _LOGGER.warning("COMM-TEST reflection failed for %s/%s: %s", device_id, mac, ex)
+        _LOGGER.error("COMM-TEST reflection failed for %s/%s: %s", device_id, mac, ex)
     finally:
         _COMM_TEST_IN_PROGRESS.discard(key)
 
@@ -76,6 +76,7 @@ async def _do_comm_test_refresh(
     hass: HomeAssistant, device_id: str, mac: str
 ) -> None:
     await asyncio.sleep(5)
+    _LOGGER.debug("Sending SYNC_ALL refresh for %s/%s after COMM-TEST", device_id, mac)
     sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
     await mqtt.async_publish(hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1)
 
@@ -170,7 +171,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     @callback
     def async_handle_discovery_message(msg: ReceiveMessage) -> None:
         """Handle wildcard discovery message."""
-        _LOGGER.warning("DEVICE MSG: topic=%s, payload=%s", msg.topic, msg.payload)
+        _LOGGER.debug("DEVICE MSG: topic=%s, payload=%s", msg.topic, msg.payload)
         topic_parts = msg.topic.split("/")
         if len(topic_parts) >= 5 and topic_parts[0] == "02":
             device_id = topic_parts[1]
@@ -209,11 +210,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                     retain=False,
                 )
             except Exception as ex:  # pylint: disable=broad-except
-                _LOGGER.warning("Failed to broadcast time sync to %s: %s", topic, ex)
+                _LOGGER.error("Failed to broadcast time sync to %s: %s", topic, ex)
 
     # Schedule periodic time sync at the start of each minute
     async_track_utc_time_change(hass, async_send_time_sync, second=0)
 
+    _LOGGER.info("Eurotronic Comet Wi-Fi integration initialized")
     return True
 
 
@@ -250,6 +252,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     device_id = entry.data["device_id"]
     mac = entry.data["mac_address"]
+    _LOGGER.info("Comet Wi-Fi config entry set up for %s/%s", device_id, mac)
 
     # Subscribe to firmware version to update Device Registry
     @callback
@@ -281,7 +284,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         @callback
         def async_comm_test_reflect(msg: ReceiveMessage) -> None:
-            _LOGGER.warning("COMM-TEST RAW: topic=%s, payload=%s", msg.topic, msg.payload)
+            _LOGGER.debug("COMM-TEST RAW: topic=%s, payload=%s", msg.topic, msg.payload)
             topic_parts = msg.topic.split("/")
             if len(topic_parts) >= 5 and topic_parts[0] == "02":
                 device_id = topic_parts[1]
@@ -289,12 +292,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 key = (device_id, mac)
                 payload = decode_payload(msg.payload)
                 guard_active = key in _COMM_TEST_IN_PROGRESS
-                _LOGGER.warning(
+                _LOGGER.debug(
                     "COMM-TEST handler: topic=%s, payload='%s', device=%s/%s, guard_active=%s",
                     msg.topic, payload, device_id, mac, guard_active,
                 )
                 if payload == "COMM-TEST" and not guard_active:
-                    _LOGGER.warning("COMM-TEST handler: spawning reflection for %s/%s", device_id, mac)
+                    _LOGGER.debug("COMM-TEST handler: spawning reflection for %s/%s", device_id, mac)
                     _COMM_TEST_IN_PROGRESS.add(key)
                     hass.async_create_background_task(
                         _do_comm_test_reflect(hass, device_id, mac, key),
@@ -307,7 +310,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         remove_sub = await mqtt.async_subscribe(hass, "02/+/+/S/XX", async_comm_test_reflect)
         entry.async_on_unload(remove_sub)
-        _LOGGER.warning("COMM-TEST reflector subscribed to 02/+/+/S/XX")
+        _LOGGER.info("COMM-TEST reflector subscribed to 02/+/+/S/XX")
 
     # Register services once
     async def handle_set_schedule(call: ServiceCall):
@@ -448,8 +451,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.services.async_register(DOMAIN, "clear_holiday", handle_clear_holiday, schema=CLEAR_HOLIDAY_SCHEMA)
 
     # Send startup force refresh to populate status immediately
-    device_id = entry.data["device_id"]
-    mac = entry.data["mac_address"]
     sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
     await mqtt.async_publish(hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1)
 
@@ -460,6 +461,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload Eurotronic Comet Wi-Fi config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
+        _LOGGER.info(
+            "Comet Wi-Fi config entry unloaded for device %s/%s",
+            entry.data.get("device_id"),
+            entry.data.get("mac_address"),
+        )
         hass.data[DOMAIN].pop(entry.entry_id)
         if not hass.config_entries.async_entries(DOMAIN):
             # Remove services when the last config entry is removed so they are not

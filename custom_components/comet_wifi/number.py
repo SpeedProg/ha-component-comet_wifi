@@ -112,6 +112,7 @@ class CometWifiTempOffset(NumberEntity):
                 if val >= 128:
                     val -= 256
                 self._native_value = val / 2.0
+                _LOGGER.debug("Temperature offset updated: %s", self._native_value)
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid offset payload: %s", msg.payload)
@@ -207,6 +208,11 @@ class CometWifiWindowDuration(NumberEntity):
                     # Parse both fields so writes stay consistent without querying sibling entity
                     self._sensitivity_byte = payload[0:2]
                     self._native_value = float(int(payload[2:4], 16))
+                    _LOGGER.debug(
+                        "Window duration updated: %s, sensitivity: %s",
+                        self._native_value,
+                        self._sensitivity_byte,
+                    )
                     self.async_write_ha_state()
                 except ValueError:
                     _LOGGER.error("Invalid window config duration payload: %s", msg.payload)
