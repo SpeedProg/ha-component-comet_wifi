@@ -57,6 +57,12 @@ __VERSION__ = json.loads(_MANIFEST.read_text()).get("version", "1.0.0")
 # being reflected to prevent echo loops when our own reflection arrives.
 _COMM_TEST_IN_PROGRESS: set[tuple[str, str]] = set()
 
+# Delay before SYNC_ALL after a COMM-TEST boot message.
+# The device needs time to finish initialising after boot before it can
+# respond to register queries. Without this pause the returned telemetry
+# may be stale or incomplete.
+_COMM_TEST_REFRESH_DELAY_SECONDS: int = 5
+
 
 async def _do_comm_test_reflect(
     hass: HomeAssistant, device_id: str, mac: str, key: tuple[str, str]
@@ -75,7 +81,7 @@ async def _do_comm_test_reflect(
 async def _do_comm_test_refresh(
     hass: HomeAssistant, device_id: str, mac: str
 ) -> None:
-    await asyncio.sleep(5)
+    await asyncio.sleep(_COMM_TEST_REFRESH_DELAY_SECONDS)
     _LOGGER.debug("Sending SYNC_ALL refresh for %s/%s after COMM-TEST", device_id, mac)
     sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
     await mqtt.async_publish(hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1)
