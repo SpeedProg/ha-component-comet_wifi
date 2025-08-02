@@ -223,9 +223,9 @@ async def test_time_sync_broadcast_utc() -> None:
         # Perform setup which triggers the initial broadcast task
         await async_setup(hass, {})
 
-        # Run the time sync task since hass is a mock and won't schedule/run it automatically
-        coro = hass.async_create_task.call_args[0][0]
-        await coro
+        # Run the time sync task directly via the stored callback reference,
+        # avoiding fragility from async_track_utc_time_change mock internals.
+        await hass.data["comet_wifi"]["_time_sync_cb"]()
 
         # Verify async_publish was called 4 times: once for each of the 4 broadcast MACs
         assert mock_publish.call_count == 4
@@ -264,9 +264,8 @@ async def test_time_sync_broadcast_utc_12() -> None:
          patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock):
         await async_setup(hass, {})
 
-        # Run the time sync task since hass is a mock and won't schedule/run it automatically
-        coro = hass.async_create_task.call_args[0][0]
-        await coro
+        # Run the time sync task directly via the stored callback reference.
+        await hass.data["comet_wifi"]["_time_sync_cb"]()
 
         assert mock_publish.call_count == 4
         from datetime import timedelta

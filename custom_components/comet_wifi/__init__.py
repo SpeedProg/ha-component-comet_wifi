@@ -218,6 +218,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             except Exception as ex:  # pylint: disable=broad-except
                 _LOGGER.error("Failed to broadcast time sync to %s: %s", topic, ex)
 
+    # Expose for testability — tests can invoke this directly instead of
+    # relying on async_track_utc_time_change scheduling internals.
+    hass.data[DOMAIN]["_time_sync_cb"] = async_send_time_sync
+
     # Schedule periodic time sync at the start of each minute
     async_track_utc_time_change(hass, async_send_time_sync, second=0)
 
