@@ -64,13 +64,13 @@ async def async_setup_entry(
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
-    async_add_entities([CometWifiClimate(hass, config_entry, device_id, mac, name)])
+    async_add_entities([CometWifiClimate(config_entry, device_id, mac, name)])
 
 
 class CometWifiClimate(ClimateEntity):
     """Representation of a Eurotronic Comet Wi-Fi Thermostat."""
 
-    _attr_has_entity_name = False
+    _attr_has_entity_name = False  # Entity manages its own full name via the `name` property
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = MIN_TEMP
@@ -81,14 +81,12 @@ class CometWifiClimate(ClimateEntity):
 
     def __init__(
         self,
-        hass: HomeAssistant,
         entry: ConfigEntry,
         device_id: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the climate entity."""
-        self.hass = hass
         self._entry = entry
         self._device_id = device_id
         self._mac = mac

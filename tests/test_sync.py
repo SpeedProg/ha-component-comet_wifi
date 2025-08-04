@@ -26,7 +26,6 @@ async def test_climate_target_temp_sync() -> None:
     entry = MagicMock()
 
     climate = CometWifiClimate(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -60,7 +59,6 @@ async def test_climate_preset_mode_sync() -> None:
     entry = MagicMock()
 
     climate = CometWifiClimate(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -92,7 +90,6 @@ async def test_temp_offset_sync() -> None:
     entry = MagicMock()
 
     offset = CometWifiTempOffset(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -124,7 +121,6 @@ async def test_window_duration_sync() -> None:
     entry = MagicMock()
 
     duration = CometWifiWindowDuration(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -157,7 +153,6 @@ async def test_window_sensitivity_sync() -> None:
     entry = MagicMock()
 
     sensitivity = CometWifiWindowSensitivity(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -190,7 +185,6 @@ async def test_switch_toggle_sync() -> None:
     entry = MagicMock()
 
     switch = CometWifiSwitch(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",

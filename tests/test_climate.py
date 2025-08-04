@@ -29,12 +29,12 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
 
     # Instantiate CometWifiClimate
     climate = CometWifiClimate(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
+    climate.hass = hass
 
     # Mock async_subscribe
     with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
@@ -75,12 +75,12 @@ async def test_device_tracker_callback_not_registered() -> None:
     hass.data = {DOMAIN: {}}
 
     climate = CometWifiClimate(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
+    climate.hass = hass
 
     with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
         await climate.async_added_to_hass()
@@ -116,12 +116,12 @@ async def test_schedule_decoding_weekdays() -> None:
     hass.data = {DOMAIN: {}}
 
     climate = CometWifiClimate(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
+    climate.hass = hass
 
     with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
         await climate.async_added_to_hass()
@@ -163,12 +163,12 @@ async def test_schedule_decoding_weekends() -> None:
     hass.data = {DOMAIN: {}}
 
     climate = CometWifiClimate(
-        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
+    climate.hass = hass
 
     with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
         await climate.async_added_to_hass()
