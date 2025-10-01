@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.components import mqtt
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -18,7 +17,7 @@ from .const import (
     TOPIC_SETTINGS_MASK,
     TOPIC_SYNC,
 )
-from .helpers import make_topic
+from .helpers import async_publish_safe, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,9 +85,15 @@ class CometWifiClearScheduleButton(ButtonEntity):
         """Clear all heating schedules from device memory."""
         topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
         _LOGGER.info("Clearing all heating schedules: %s", PAYLOAD_CLEAR_SCHEDULE)
-        await mqtt.async_publish(self.hass, topic, PAYLOAD_CLEAR_SCHEDULE, qos=1)
+        await async_publish_safe(
+            self.hass, topic, PAYLOAD_CLEAR_SCHEDULE, qos=1, logger=_LOGGER,
+            description="clear_schedule command",
+        )
 
         # Post-command settings sync
         sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         _LOGGER.debug("Schedule clear sync sent to %s", sync_topic)
-        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,
+            description="clear_schedule sync",
+        )

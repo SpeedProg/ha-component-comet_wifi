@@ -35,7 +35,7 @@ from .const import (
     TOPIC_SETTINGS_MASK,
     TOPIC_SYNC,
 )
-from .helpers import decode_payload, make_topic
+from .helpers import async_publish_safe, decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -200,11 +200,17 @@ class CometWifiSwitch(SwitchEntity):
 
         topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
         _LOGGER.info("Turning ON %s: %s", self._attr_name, self._on_payload)
-        await mqtt.async_publish(self.hass, topic, self._on_payload, qos=1)
+        await async_publish_safe(
+            self.hass, topic, self._on_payload, qos=1, logger=_LOGGER,
+            description=f"switch {self._attr_name} on",
+        )
 
         # Post-command settings sync
         sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,
+            description=f"switch {self._attr_name} sync",
+        )
 
     async def async_turn_off(self, **kwargs: str | float | int | bool) -> None:
         """Turn the switch off."""
@@ -214,8 +220,14 @@ class CometWifiSwitch(SwitchEntity):
 
         topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
         _LOGGER.info("Turning OFF %s: %s", self._attr_name, self._off_payload)
-        await mqtt.async_publish(self.hass, topic, self._off_payload, qos=1)
+        await async_publish_safe(
+            self.hass, topic, self._off_payload, qos=1, logger=_LOGGER,
+            description=f"switch {self._attr_name} off",
+        )
 
         # Post-command settings sync
         sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,
+            description=f"switch {self._attr_name} sync",
+        )

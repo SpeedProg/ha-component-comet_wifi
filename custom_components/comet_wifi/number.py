@@ -31,7 +31,7 @@ from .const import (
     TOPIC_TEMP_OFFSET,
     TOPIC_WINDOW_CONFIG,
 )
-from .helpers import decode_payload, make_topic
+from .helpers import async_publish_safe, decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -136,11 +136,14 @@ class CometWifiTempOffset(NumberEntity):
 
         topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_TEMP_OFFSET)
         _LOGGER.info("Setting temperature offset on %s: %s", topic, payload)
-        await mqtt.async_publish(self.hass, topic, payload, qos=1)
+        await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="temp_offset command")
 
         # Use SYNC_OFFSET for setting commands
         sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_OFFSET:08X}", qos=1)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_OFFSET:08X}", qos=1,
+            logger=_LOGGER, description="temp_offset sync",
+        )
 
 
 class CometWifiWindowDuration(NumberEntity):
@@ -234,8 +237,14 @@ class CometWifiWindowDuration(NumberEntity):
 
         topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG)
         _LOGGER.info("Setting window open duration on %s: %s", topic, payload)
-        await mqtt.async_publish(self.hass, topic, payload, qos=1)
+        await async_publish_safe(
+            self.hass, topic, payload, qos=1, logger=_LOGGER,
+            description="window_duration command",
+        )
 
         # Use SYNC_WINDOW_CONFIG for setting commands
         sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_WINDOW_CONFIG:08X}", qos=1)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_WINDOW_CONFIG:08X}", qos=1,
+            logger=_LOGGER, description="window_duration sync",
+        )

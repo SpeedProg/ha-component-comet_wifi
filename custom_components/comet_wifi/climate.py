@@ -49,7 +49,7 @@ from .const import (
     VAL_MODE_NORMAL,
     VAL_MODE_WINDOW_OPEN,
 )
-from .helpers import decode_payload, make_topic
+from .helpers import async_publish_safe, decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -288,11 +288,14 @@ class CometWifiClimate(ClimateEntity):
 
         topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_TARGET_TEMP)
         _LOGGER.info("Setting target temperature on %s: %s", topic, payload)
-        await mqtt.async_publish(self.hass, topic, payload, qos=1)
+        await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="target_temp command")
 
         # Trigger sync request
         sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_TEMP_MODE:08X}", qos=1)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_TEMP_MODE:08X}", qos=1,
+            logger=_LOGGER, description="target_temp sync",
+        )
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Set new HVAC mode."""
@@ -319,8 +322,11 @@ class CometWifiClimate(ClimateEntity):
 
         topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_OPERATING_MODE)
         _LOGGER.info("Setting operating mode preset on %s: %s", topic, payload)
-        await mqtt.async_publish(self.hass, topic, payload, qos=1)
+        await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="preset_mode command")
 
         # Trigger sync request
         sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-        await mqtt.async_publish(self.hass, sync_topic, f"#{SYNC_TEMP_MODE:08X}", qos=1)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_TEMP_MODE:08X}", qos=1,
+            logger=_LOGGER, description="preset_mode sync",
+        )

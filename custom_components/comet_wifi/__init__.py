@@ -46,7 +46,7 @@ from .const import (
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
 )
-from .helpers import decode_payload, make_topic
+from .helpers import async_publish_safe, decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,7 +84,10 @@ async def _do_comm_test_refresh(
     await asyncio.sleep(_COMM_TEST_REFRESH_DELAY_SECONDS)
     _LOGGER.debug("Sending SYNC_ALL refresh for %s/%s after COMM-TEST", device_id, mac)
     sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
-    await mqtt.async_publish(hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1)
+    await async_publish_safe(
+        hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1, logger=_LOGGER,
+        description="COMM-TEST refresh",
+    )
 
 
 PLATFORMS = [
@@ -207,16 +210,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             current_time = dt_util.utcnow() + timedelta(hours=offset)
             payload = f"#{current_time.strftime('%y.%m.%d-%H:%M')}"
             topic = BROADCAST_TIME_TOPIC_TEMPLATE.format(mac=mac)
-            try:
-                await mqtt.async_publish(
-                    hass,
-                    topic,
-                    payload,
-                    qos=1,
-                    retain=False,
-                )
-            except Exception as ex:  # pylint: disable=broad-except
-                _LOGGER.error("Failed to broadcast time sync to %s: %s", topic, ex)
+            await async_publish_safe(
+                hass, topic, payload, qos=1, logger=_LOGGER,
+                description=f"time sync broadcast to {mac}", retain=False,
+            )
 
     # Expose for testability — tests can invoke this directly instead of
     # relying on async_track_utc_time_change scheduling internals.
@@ -371,12 +368,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         full_payload = f"#{hex_payload}"
 
         _LOGGER.info("Publishing schedule to %s: %s", topic, full_payload)
-        await mqtt.async_publish(hass, topic, full_payload, qos=1)
+        await async_publish_safe(hass, topic, full_payload, qos=1, logger=_LOGGER, description="set_schedule command")
 
         # Trigger sync request for the updated schedule day
         sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
         schedule_mask = 0x00010000 << day_index
-        await mqtt.async_publish(hass, sync_topic, f"#{schedule_mask:08X}", qos=1)
+        await async_publish_safe(
+            hass, sync_topic, f"#{schedule_mask:08X}", qos=1, logger=_LOGGER,
+            description="set_schedule sync",
+        )
 
     async def handle_force_refresh(call: ServiceCall):
         """Force a refresh of settings from the thermostat."""
@@ -386,7 +386,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
         _LOGGER.info("Forcing refresh on device %s", device_id)
-        await mqtt.async_publish(hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1)
+        await async_publish_safe(
+            hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1, logger=_LOGGER,
+            description="force_refresh",
+        )
 
     async def handle_send_raw(call: ServiceCall):
         """Send a raw command to a custom topic suffix."""
@@ -401,7 +404,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             payload = f"#{payload}"
 
         _LOGGER.info("Sending raw command to %s: %s", topic, payload)
-        await mqtt.async_publish(hass, topic, payload, qos=1)
+        await async_publish_safe(hass, topic, payload, qos=1, logger=_LOGGER, description="send_raw_command")
 
     async def handle_set_holiday(call: ServiceCall):
         """Set holiday mode for the device."""
@@ -428,11 +431,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         full_payload = f"#{hex_payload}"
 
         _LOGGER.info("Publishing holiday to %s: %s", topic, full_payload)
-        await mqtt.async_publish(hass, topic, full_payload, qos=1)
+        await async_publish_safe(hass, topic, full_payload, qos=1, logger=_LOGGER, description="set_holiday command")
 
         # Trigger sync request for holiday config (0x80000000)
         sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
-        await mqtt.async_publish(hass, sync_topic, "#80000000", qos=1)
+        await async_publish_safe(hass, sync_topic, "#80000000", qos=1, logger=_LOGGER, description="set_holiday sync")
 
     async def handle_clear_holiday(call: ServiceCall):
         """Clear holiday mode for the device."""
@@ -442,11 +445,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
         _LOGGER.info("Clearing holiday on topic %s", topic)
-        await mqtt.async_publish(hass, topic, PAYLOAD_CLEAR_HOLIDAY, qos=1)
+        await async_publish_safe(
+            hass, topic, PAYLOAD_CLEAR_HOLIDAY, qos=1, logger=_LOGGER,
+            description="clear_holiday command",
+        )
 
         # Trigger sync request for holiday config (0x80000000)
         sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
-        await mqtt.async_publish(hass, sync_topic, "#80000000", qos=1)
+        await async_publish_safe(hass, sync_topic, "#80000000", qos=1, logger=_LOGGER, description="clear_holiday sync")
 
     # Register services in Home Assistant
     if not hass.services.has_service(DOMAIN, "set_schedule"):
@@ -462,7 +468,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Send startup force refresh to populate status immediately
     sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
-    await mqtt.async_publish(hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1)
+    await async_publish_safe(
+        hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1, logger=_LOGGER,
+        description="startup SYNC_ALL",
+    )
 
     return True
 

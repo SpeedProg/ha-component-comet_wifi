@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+
+from homeassistant.components import mqtt
+from homeassistant.core import HomeAssistant
+
 
 def decode_payload(raw: bytes | bytearray | str) -> str:
     """Decode an MQTT payload, stripping the leading '#' protocol prefix.
@@ -30,3 +35,28 @@ def make_topic(device_id: str, mac: str, namespace: str, suffix: str) -> str:
         Full topic string: ``'02/{device_id}/{mac}/{namespace}/{suffix}'``.
     """
     return f"02/{device_id}/{mac}/{namespace}/{suffix}"
+
+
+async def async_publish_safe(
+    hass: HomeAssistant,
+    topic: str,
+    payload: str,
+    qos: int,
+    logger: logging.Logger,
+    description: str = "",
+    retain: bool = False,
+) -> None:
+    """Publish an MQTT message and log errors instead of crashing.
+
+    Catches any exception from mqtt.async_publish so callers don't
+    propagate an unhandled traceback to the user.
+    """
+    try:
+        await mqtt.async_publish(hass, topic, payload, qos=qos, retain=retain)
+    except Exception as ex:
+        logger.error(
+            "MQTT publish failed%s on %s: %s",
+            f" ({description})" if description else "",
+            topic,
+            ex,
+        )
