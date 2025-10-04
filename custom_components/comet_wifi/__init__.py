@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from datetime import timedelta
 from pathlib import Path  # stdlib — must precede third-party imports (PEP 8 / isort)
@@ -45,13 +44,11 @@ from .const import (
     TOPIC_FIRMWARE_VERSION,
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
+    VERSION,
 )
 from .helpers import async_publish_safe, decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
-
-_MANIFEST = Path(__file__).parent / "manifest.json"
-__VERSION__ = json.loads(_MANIFEST.read_text()).get("version", "1.0.0")
 
 # Guard set for COMM-TEST reflection: tracks (device_id, mac) pairs currently
 # being reflected to prevent echo loops when our own reflection arrives.
@@ -158,23 +155,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN]["discovered_devices"] = set()
 
-    # Register static paths and inject Lovelace custom cards
-    www_path = Path(__file__).parent / "www"
-    card_files = ["comet-wifi-card.js", "comet-wifi-holiday-card.js"]
-
-    static_configs = [
-        StaticPathConfig(
-            url_path=f"/{DOMAIN}/{filename}",
-            path=str(www_path / filename),
-            cache_headers=True,
-        )
-        for filename in card_files
-    ]
-    await hass.http.async_register_static_paths(static_configs)
-
-    for filename in card_files:
-        add_extra_js_url(hass, f"/{DOMAIN}/{filename}?v={__VERSION__}")
-
     # Wildcard listener to auto-detect devices
     # Listen on discovery wildcard to parse Device ID and MAC address
     @callback
@@ -254,6 +234,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             mac: float(entry.options.get(f"offset_{mac}", DEFAULT_MAC_OFFSETS[mac]))
             for mac in BROADCAST_TIME_MACS
         }
+
+    # Register static paths and inject Lovelace custom cards (one-shot)
+    if not hass.data.get(DOMAIN, {}).get("_cards_registered"):
+        hass.data[DOMAIN]["_cards_registered"] = True
+        www_path = Path(__file__).parent / "www"
+        card_files = ["comet-wifi-card.js", "comet-wifi-holiday-card.js"]
+
+        static_configs = [
+            StaticPathConfig(
+                url_path=f"/{DOMAIN}/{filename}",
+                path=str(www_path / filename),
+                cache_headers=True,
+            )
+            for filename in card_files
+        ]
+        await hass.http.async_register_static_paths(static_configs)
+
+        for filename in card_files:
+            add_extra_js_url(hass, f"/{DOMAIN}/{filename}?v={VERSION}")
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
