@@ -34,15 +34,39 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       this._form.schema = EDITOR_SCHEMA;
 
       this._form.addEventListener("value-changed", (ev) => {
+        const config = ev.detail.value;
         const event = new CustomEvent("config-changed", {
-          detail: { config: ev.detail.value },
+          detail: { config },
           bubbles: true,
           composed: true,
         });
         this.dispatchEvent(event);
+        this._validate(config);
       });
 
       this.appendChild(this._form);
+
+      this._validationMsg = document.createElement("div");
+      this._validationMsg.style.cssText = "color: var(--error-color, #db4437); font-size: 12px; margin-top: 8px;";
+      this.appendChild(this._validationMsg);
+
+      this._validate(this._config);
+    }
+
+    _validate(config) {
+      if (!config) {
+        this._validationMsg.style.display = "none";
+        return;
+      }
+      const missing = [];
+      if (!config.climate_entity) missing.push("climate entity");
+      if (!config.holiday_entity) missing.push("holiday binary sensor");
+      if (missing.length > 0) {
+        this._validationMsg.textContent = "Required: " + missing.join(", ") + ".";
+        this._validationMsg.style.display = "block";
+      } else {
+        this._validationMsg.style.display = "none";
+      }
     }
   }
 
@@ -405,10 +429,16 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
 
   window.customCards = window.customCards || [];
-  window.customCards.push({
-    type: "comet-wifi-holiday-card",
-    name: "Comet Wi-Fi Holiday Mode",
-    preview: true,
-    description: "Manage holiday mode for your Eurotronic Comet Wi-Fi thermostat.",
-  });
+  try {
+    if (!window.customCards.some(c => c.type === "comet-wifi-holiday-card")) {
+      window.customCards.push({
+        type: "comet-wifi-holiday-card",
+        name: "Comet Wi-Fi Holiday Mode",
+        preview: true,
+        description: "Manage holiday mode for your Eurotronic Comet Wi-Fi thermostat.",
+      });
+    }
+  } catch (e) {
+    console.error("Failed to register comet-wifi-holiday-card in customCards:", e);
+  }
 }

@@ -34,15 +34,32 @@ if (!customElements.get("comet-wifi-card-editor")) {
       this._form.schema = EDITOR_SCHEMA;
 
       this._form.addEventListener("value-changed", (ev) => {
+        const config = ev.detail.value;
         const event = new CustomEvent("config-changed", {
-          detail: { config: ev.detail.value },
+          detail: { config },
           bubbles: true,
           composed: true,
         });
         this.dispatchEvent(event);
+        this._validate(config);
       });
 
       this.appendChild(this._form);
+
+      this._validationMsg = document.createElement("div");
+      this._validationMsg.style.cssText = "color: var(--error-color, #db4437); font-size: 12px; margin-top: 8px;";
+      this.appendChild(this._validationMsg);
+
+      this._validate(this._config);
+    }
+
+    _validate(config) {
+      if (!config || !config.entity) {
+        this._validationMsg.textContent = "A climate entity is required.";
+        this._validationMsg.style.display = "block";
+      } else {
+        this._validationMsg.style.display = "none";
+      }
     }
   }
 
@@ -420,10 +437,16 @@ if (!customElements.get("comet-wifi-card")) {
   customElements.define("comet-wifi-card", CometWifiCard);
 
   window.customCards = window.customCards || [];
-  window.customCards.push({
-    type: "comet-wifi-card",
-    name: "Comet Wi-Fi Schedule Card",
-    preview: true,
-    description: "A custom card to manage Eurotronic Comet Wi-Fi weekly heating schedules."
-  });
+  try {
+    if (!window.customCards.some(c => c.type === "comet-wifi-card")) {
+      window.customCards.push({
+        type: "comet-wifi-card",
+        name: "Comet Wi-Fi Schedule Card",
+        preview: true,
+        description: "A custom card to manage Eurotronic Comet Wi-Fi weekly heating schedules."
+      });
+    }
+  } catch (e) {
+    console.error("Failed to register comet-wifi-card in customCards:", e);
+  }
 }
