@@ -81,41 +81,32 @@ if (!customElements.get("comet-wifi-card")) {
         type: "custom:comet-wifi-card",
         entity: "",
         name: "",
-        groups: [
-          { id: "weekdays", name: "Weekdays", days: ["monday", "tuesday", "wednesday", "thursday", "friday"], setpoints: [] },
-          { id: "weekend", name: "Weekend", days: ["saturday", "sunday"], setpoints: [] },
-        ],
       };
-    }
-
-    static _defaultGroups() {
-      return [
-        { id: "weekdays", name: "Weekdays", days: ["monday", "tuesday", "wednesday", "thursday", "friday"], setpoints: [] },
-        { id: "weekend", name: "Weekend", days: ["saturday", "sunday"], setpoints: [] },
-      ];
     }
 
     setConfig(config) {
       if (!config.entity) {
         throw new Error("You must define an entity.");
       }
-      this.config = { ...config };
-      if (!this.config.groups || this.config.groups.length === 0) {
-        this.config.groups = CometWifiCard._defaultGroups();
-      }
+      this.config = config;
     }
 
-    _getActiveGroup() {
-      return this.config.groups.find(g => g.id === this._activeGroupId) || this.config.groups[0];
-    }
-
-    _loadSetpointsFromState(stateObj) {
-      this.config.groups.forEach(group => {
-        if (group.days.length === 0) return;
-        const firstDay = group.days[0];
-        const raw = stateObj.attributes[`schedule_${firstDay}`];
-        group.setpoints = raw ? JSON.parse(JSON.stringify(raw)) : [];
+    _extractSchedules(stateObj) {
+      const schedules = {};
+      DAYS.forEach(day => {
+        const raw = stateObj.attributes[`schedule_${day}`];
+        schedules[day] = raw ? JSON.parse(JSON.stringify(raw)) : [];
       });
+      return schedules;
+    }
+
+    _updateFromState(stateObj) {
+      const fresh = this._extractSchedules(stateObj);
+      const day = this._selectedDay;
+      if (JSON.stringify(fresh[day]) !== JSON.stringify(this._schedules[day])) {
+        this._schedules = fresh;
+        this._renderSetpoints();
+      }
     }
 
     _setDirty() {
@@ -132,6 +123,10 @@ if (!customElements.get("comet-wifi-card")) {
       if (el) el.style.display = "none";
     }
 
+    _dayLabel(day) {
+      return day.charAt(0).toUpperCase() + day.slice(1, 3);
+    }
+
     set hass(hass) {
       this._hass = hass;
       const entityId = this.config.entity;
@@ -145,52 +140,29 @@ if (!customElements.get("comet-wifi-card")) {
       if (!this._initialized) {
         this._initialized = true;
         this._dirty = false;
-        this._activeGroupId = this.config.groups[0]?.id;
-        this._loadSetpointsFromState(stateObj);
+        this._selectedDay = "monday";
+        this._schedules = this._extractSchedules(stateObj);
+        this._applyDays = new Set(["monday"]);
         this._render();
       } else if (!this._dirty) {
         this._updateFromState(stateObj);
       }
     }
 
-    _updateFromState(stateObj) {
-      const groupsChanged = this.config.groups.some(group => {
-        if (group.days.length === 0) return false;
-        const firstDay = group.days[0];
-        const raw = stateObj.attributes[`schedule_${firstDay}`];
-        const fresh = raw ? JSON.parse(JSON.stringify(raw)) : [];
-        return JSON.stringify(fresh) !== JSON.stringify(group.setpoints);
-      });
-
-      if (groupsChanged) {
-        this._loadSetpointsFromState(stateObj);
-        this._renderSetpoints();
-      }
-    }
-
-    _escapeHtml(str) {
-      const d = document.createElement("div");
-      d.textContent = str;
-      return d.innerHTML;
-    }
-
     _render() {
       const cardTitle = this.config.name || "Comet Wi-Fi Schedule";
-      const group = this._getActiveGroup();
-      const allDays = DAYS.map(d => d.charAt(0).toUpperCase() + d.slice(1));
+      const count = this._applyDays.size;
+      const saveLabel = count === 1 ? "Save" : `Save to ${count} days`;
 
       this.innerHTML = `
         <style>
           .comet-card { padding: 16px; border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color, #ffffff)); box-shadow: var(--ha-card-box-shadow, none); border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0)); }
           .header { font-size: 18px; font-weight: 500; margin-bottom: 12px; color: var(--primary-text-color, #212121); display: flex; justify-content: space-between; align-items: center; }
           .dirty-badge { font-size: 12px; font-weight: 600; color: var(--error-color, #db4437); display: none; }
-          .group-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; }
-          .group-bar select { flex: 1; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--card-background-color, #ffffff); color: var(--primary-text-color, #212121); font-size: 14px; }
-          .group-name-row { margin-bottom: 12px; }
-          .group-name-input { width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--card-background-color, #ffffff); color: var(--primary-text-color, #212121); font-size: 13px; box-sizing: border-box; }
-          .day-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-          .day-check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--secondary-background-color, #f5f5f5); color: var(--primary-text-color, #212121); user-select: none; }
-          .day-check input { margin: 0; cursor: pointer; }
+          .tabs { display: flex; overflow-x: auto; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid var(--divider-color, #e0e0e0); padding-bottom: 8px; scrollbar-width: none; }
+          .tabs::-webkit-scrollbar { display: none; }
+          .tab { cursor: pointer; padding: 6px 12px; font-size: 13px; font-weight: 500; color: var(--secondary-text-color, #727272); border-radius: 6px; background: transparent; border: none; transition: all 0.2s; white-space: nowrap; }
+          .tab.active { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #ffffff); }
           .section-label { font-size: 12px; font-weight: 500; color: var(--secondary-text-color, #727272); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
           .setpoint-list { margin-bottom: 12px; }
           .setpoint-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 10px; background: var(--secondary-background-color, #f5f5f5); border: 1px solid var(--divider-color, #e0e0e0); border-radius: 8px; }
@@ -205,6 +177,12 @@ if (!customElements.get("comet-wifi-card")) {
           .btn-sm { padding: 4px 8px; font-size: 14px; line-height: 1; }
           .btn-outline { background: transparent; border: 1px solid var(--divider-color, #e0e0e0); color: var(--primary-text-color, #212121); }
           .btn-add { background: var(--secondary-background-color, #f5f5f5); color: var(--primary-color, #03a9f4); border: 1px dashed var(--primary-color, #03a9f4); width: 100%; text-align: center; margin-bottom: 12px; }
+          .apply-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; padding: 10px; background: var(--secondary-background-color, #f5f5f5); border-radius: 8px; }
+          .apply-label { font-size: 12px; font-weight: 500; color: var(--secondary-text-color, #727272); margin-right: 6px; }
+          .day-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; padding: 4px 8px; border-radius: 12px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--card-background-color, #ffffff); color: var(--primary-text-color, #212121); user-select: none; transition: all 0.15s; }
+          .day-pill.active { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #ffffff); border-color: var(--primary-color, #03a9f4); }
+          .day-pill.current { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 1px; }
+          .day-pill input { display: none; }
           .footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
           .status-message { font-size: 12px; font-weight: 500; display: none; margin-right: auto; }
           .status-success { color: var(--success-color, #4caf50); }
@@ -217,31 +195,29 @@ if (!customElements.get("comet-wifi-card")) {
             <span class="dirty-badge" id="dirty-indicator">● Unsaved</span>
           </div>
 
-          <div class="group-bar">
-            <select id="group-select">${this.config.groups.map(g => `<option value="${g.id}" ${g.id === this._activeGroupId ? "selected" : ""}>${this._escapeHtml(g.name)}</option>`).join("")}</select>
-            <button class="btn btn-sm btn-outline" id="btn-add-group" title="Add group">+</button>
-            <button class="btn btn-sm btn-danger" id="btn-delete-group" title="Delete group" ${this.config.groups.length <= 1 ? "disabled" : ""}>−</button>
+          <div class="tabs">
+            ${DAYS.map(d => `<button class="tab ${d === this._selectedDay ? "active" : ""}" data-day="${d}">${this._dayLabel(d)}</button>`).join("")}
           </div>
 
-          <div class="group-name-row">
-            <input type="text" id="group-name-input" class="group-name-input" value="${this._escapeHtml(group.name)}" placeholder="Group name">
-          </div>
+          <div class="section-label">Setpoints for ${this._dayLabel(this._selectedDay)} (max ${MAX_SETPOINTS})</div>
+          <div class="setpoint-list" id="setpoints-container"></div>
+          <button class="btn btn-add" id="btn-add-setpoint" ${(this._schedules[this._selectedDay] || []).length >= MAX_SETPOINTS ? "disabled" : ""}>+ Add Setpoint</button>
 
-          <div class="section-label">Assigned Days</div>
-          <div class="day-grid" id="day-grid">
-            ${DAYS.map((d, i) => `
-              <label class="day-check"><input type="checkbox" data-day="${d}" ${group.days.includes(d) ? "checked" : ""}> ${allDays[i]}</label>
+          <div class="section-label" style="margin-top: 16px;">Apply to days</div>
+          <div class="apply-row" id="apply-row">
+            <span class="apply-label">Save to:</span>
+            ${DAYS.map(d => `
+              <label class="day-pill ${this._applyDays.has(d) ? "active" : ""} ${d === this._selectedDay ? "current" : ""}" data-day="${d}">
+                <input type="checkbox" data-day="${d}" ${this._applyDays.has(d) ? "checked" : ""} ${d === this._selectedDay ? "disabled" : ""}>
+                ${this._dayLabel(d)}
+              </label>
             `).join("")}
           </div>
-
-          <div class="section-label" style="margin-top: 16px;">Setpoints (max ${MAX_SETPOINTS})</div>
-          <div class="setpoint-list" id="setpoints-container"></div>
-          <button class="btn btn-add" id="btn-add-setpoint" ${group.setpoints.length >= MAX_SETPOINTS ? "disabled" : ""}>+ Add Setpoint</button>
 
           <div class="footer">
             <span class="status-message" id="status-text"></span>
             <button class="btn btn-outline" id="btn-reset">↺ Reset</button>
-            <button class="btn btn-primary" id="btn-save">Save Group</button>
+            <button class="btn btn-primary" id="btn-save">${saveLabel}</button>
           </div>
         </div>
       `;
@@ -251,17 +227,18 @@ if (!customElements.get("comet-wifi-card")) {
     }
 
     _renderSetpoints() {
-      const group = this._getActiveGroup();
+      const day = this._selectedDay;
       const container = this.querySelector("#setpoints-container");
+      const setpoints = this._schedules[day] || [];
       const addBtn = this.querySelector("#btn-add-setpoint");
-      addBtn.disabled = group.setpoints.length >= MAX_SETPOINTS;
+      addBtn.disabled = setpoints.length >= MAX_SETPOINTS;
 
-      if (group.setpoints.length === 0) {
-        container.innerHTML = `<div class="empty-state">No setpoints for this group. Add one below.</div>`;
+      if (setpoints.length === 0) {
+        container.innerHTML = `<div class="empty-state">No setpoints for ${this._dayLabel(day)}. Add one below.</div>`;
         return;
       }
 
-      container.innerHTML = group.setpoints.map((sp, i) => `
+      container.innerHTML = setpoints.map((sp, i) => `
         <div class="setpoint-row">
           <div class="field-group">
             <span class="field-label">Time</span>
@@ -278,59 +255,91 @@ if (!customElements.get("comet-wifi-card")) {
       container.querySelectorAll(".time-input").forEach(inp => {
         inp.addEventListener("change", (e) => {
           const idx = parseInt(e.target.dataset.index);
-          group.setpoints[idx].time = e.target.value;
+          this._schedules[day][idx].time = e.target.value;
           this._setDirty();
         });
       });
       container.querySelectorAll(".temp-input").forEach(inp => {
         inp.addEventListener("change", (e) => {
           const idx = parseInt(e.target.dataset.index);
-          group.setpoints[idx].temperature = parseFloat(e.target.value);
+          this._schedules[day][idx].temperature = parseFloat(e.target.value);
           this._setDirty();
         });
       });
       container.querySelectorAll(".btn-delete").forEach(btn => {
         btn.addEventListener("click", (e) => {
           const idx = parseInt(e.target.dataset.index);
-          group.setpoints.splice(idx, 1);
+          this._schedules[day].splice(idx, 1);
           this._setDirty();
           this._renderSetpoints();
         });
       });
     }
 
+    _updateSaveButton() {
+      const saveBtn = this.querySelector("#btn-save");
+      if (!saveBtn) return;
+      const count = this._applyDays.size;
+      saveBtn.textContent = count === 1 ? "Save" : `Save to ${count} days`;
+    }
+
+    _updatePills() {
+      this.querySelectorAll("#apply-row .day-pill").forEach(pill => {
+        const day = pill.dataset.day;
+        const checked = this._applyDays.has(day);
+        pill.classList.toggle("active", checked);
+        const cb = pill.querySelector("input[type=checkbox]");
+        if (cb) cb.checked = checked;
+      });
+      this._updateSaveButton();
+    }
+
+    _renderApplyRow() {
+      const row = this.querySelector("#apply-row");
+      if (!row) return;
+      row.querySelectorAll(".day-pill").forEach(pill => {
+        const day = pill.dataset.day;
+        const checked = this._applyDays.has(day);
+        pill.classList.toggle("active", checked);
+        const cb = pill.querySelector("input[type=checkbox]");
+        if (cb) cb.checked = checked;
+      });
+      this._updateSaveButton();
+    }
+
     _bindEvents() {
-      this.querySelector("#group-select").addEventListener("change", (e) => {
-        this._switchGroup(e.target.value);
+      this.querySelectorAll(".tab").forEach(tab => {
+        tab.addEventListener("click", (e) => {
+          const day = e.currentTarget.dataset.day;
+          if (day === this._selectedDay) return;
+          if (this._dirty && !confirm("Discard unsaved changes?")) return;
+          this.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+          e.currentTarget.classList.add("active");
+          this._selectedDay = day;
+          this._applyDays = new Set([day]);
+          this._clearDirty();
+          this._renderSetpoints();
+          this._renderApplyRow();
+        });
       });
 
-      this.querySelector("#btn-add-group").addEventListener("click", () => this._addGroup());
-
-      this.querySelector("#btn-delete-group").addEventListener("click", () => this._deleteGroup());
-
-      this.querySelector("#group-name-input").addEventListener("input", (e) => {
-        this._getActiveGroup().name = e.target.value;
-        this._updateGroupSelectLabel();
-        this._setDirty();
-      });
-
-      this.querySelectorAll("#day-grid input[type=checkbox]").forEach(cb => {
+      this.querySelectorAll("#apply-row input[type=checkbox]").forEach(cb => {
         cb.addEventListener("change", (e) => {
-          const group = this._getActiveGroup();
           const day = e.target.dataset.day;
+          if (day === this._selectedDay) return;
           if (e.target.checked) {
-            if (!group.days.includes(day)) group.days.push(day);
+            this._applyDays.add(day);
           } else {
-            group.days = group.days.filter(d => d !== day);
+            this._applyDays.delete(day);
           }
-          this._setDirty();
+          this._updatePills();
         });
       });
 
       this.querySelector("#btn-add-setpoint").addEventListener("click", () => {
-        const group = this._getActiveGroup();
-        if (group.setpoints.length >= MAX_SETPOINTS) return;
-        group.setpoints.push({ time: "12:00", temperature: 20.0 });
+        const day = this._selectedDay;
+        if ((this._schedules[day] || []).length >= MAX_SETPOINTS) return;
+        this._schedules[day].push({ time: "12:00", temperature: 20.0 });
         this._setDirty();
         this._renderSetpoints();
       });
@@ -340,73 +349,21 @@ if (!customElements.get("comet-wifi-card")) {
       this.querySelector("#btn-reset").addEventListener("click", () => {
         const stateObj = this._hass?.states[this.config.entity];
         if (!stateObj) return;
-        this._loadSetpointsFromState(stateObj);
+        this._schedules = this._extractSchedules(stateObj);
         this._clearDirty();
         this._renderSetpoints();
         this._showStatus("Reset to saved state.", false, true);
       });
     }
 
-    _switchGroup(groupId) {
-      if (this._dirty) {
-        if (!confirm("Switch group? Unsaved changes will be lost.")) {
-          this.querySelector("#group-select").value = this._activeGroupId;
-          return;
-        }
-        this._clearDirty();
-      }
-      this._activeGroupId = groupId;
-      this._renderGroupContent();
-    }
-
-    _renderGroupContent() {
-      const group = this._getActiveGroup();
-      const nameInput = this.querySelector("#group-name-input");
-      if (nameInput) nameInput.value = group.name;
-      this.querySelectorAll("#day-grid input[type=checkbox]").forEach(cb => {
-        cb.checked = group.days.includes(cb.dataset.day);
-      });
-      this.querySelector("#group-select").value = group.id;
-      const delBtn = this.querySelector("#btn-delete-group");
-      if (delBtn) delBtn.disabled = this.config.groups.length <= 1;
-      const addBtn = this.querySelector("#btn-add-setpoint");
-      if (addBtn) addBtn.disabled = group.setpoints.length >= MAX_SETPOINTS;
-      this._renderSetpoints();
-    }
-
-    _addGroup() {
-      const id = "group_" + Date.now();
-      const name = "Group " + (this.config.groups.length + 1);
-      this.config.groups.push({ id, name, days: [], setpoints: [] });
-      this._activeGroupId = id;
-      this._render();
-      this._setDirty();
-    }
-
-    _deleteGroup() {
-      if (this.config.groups.length <= 1) return;
-      if (!confirm(`Delete group "${this._getActiveGroup().name}"?`)) return;
-      this.config.groups = this.config.groups.filter(g => g.id !== this._activeGroupId);
-      this._activeGroupId = this.config.groups[0].id;
-      this._render();
-      this._setDirty();
-    }
-
-    _updateGroupSelectLabel() {
-      const select = this.querySelector("#group-select");
-      const group = this._getActiveGroup();
-      const option = select.querySelector(`option[value="${group.id}"]`);
-      if (option) option.textContent = group.name;
-    }
-
     async _saveSchedule() {
-      const group = this._getActiveGroup();
-      if (group.days.length === 0) {
-        this._showStatus("Select at least one day for this group.", true);
+      const days = Array.from(this._applyDays);
+      if (days.length === 0) {
+        this._showStatus("Select at least one day to save to.", true);
         return;
       }
 
-      const setpoints = group.setpoints.map(s => ({
+      const setpoints = this._schedules[this._selectedDay].map(s => ({
         time: s.time.length === 5 ? `${s.time}:00` : s.time,
         temperature: parseFloat(s.temperature),
       }));
@@ -425,11 +382,13 @@ if (!customElements.get("comet-wifi-card")) {
       try {
         await this._hass.callService("comet_wifi", "set_schedule", {
           entity_id: this.config.entity,
-          days: group.days,
+          days: days,
           setpoints: setpoints,
         });
         this._clearDirty();
-        this._showStatus("Saved successfully!", false, true);
+        this._showStatus(`Saved to ${days.length === 1 ? this._dayLabel(days[0]) : days.length + " days"}!`, false, true);
+        this._applyDays = new Set([this._selectedDay]);
+        this._updatePills();
       } catch (err) {
         this._showStatus(`Error: ${err.message}`, true);
       } finally {
@@ -474,7 +433,7 @@ if (!customElements.get("comet-wifi-card")) {
         type: "comet-wifi-card",
         name: "Comet Wi-Fi Schedule Card",
         preview: true,
-        description: "A custom card to manage Eurotronic Comet Wi-Fi heating schedules with day groups.",
+        description: "A custom card to manage Eurotronic Comet Wi-Fi weekly heating schedules.",
       });
     }
   } catch (e) {
