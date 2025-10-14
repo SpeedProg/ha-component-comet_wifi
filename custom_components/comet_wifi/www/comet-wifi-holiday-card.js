@@ -21,6 +21,8 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       this._hass = hass;
       if (this._form) {
         this._form.hass = hass;
+      } else {
+        this.render();
       }
     }
 
@@ -34,7 +36,7 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       this._form.schema = EDITOR_SCHEMA;
 
       this._form.addEventListener("value-changed", (ev) => {
-        const config = ev.detail.value;
+        const config = { ...this._config, ...ev.detail.value };
         const event = new CustomEvent("config-changed", {
           detail: { config },
           bubbles: true,
@@ -94,9 +96,6 @@ if (!customElements.get("comet-wifi-holiday-card")) {
 
     set hass(hass) {
       this._hass = hass;
-      if (this._form) {
-        this._form.hass = hass;
-      }
 
       const climateEntity = this.config.climate_entity;
       const holidayEntity = this.config.holiday_entity;
