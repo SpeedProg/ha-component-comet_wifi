@@ -436,7 +436,6 @@ if (!customElements.get("comet-wifi-holiday-card")) {
       window.customCards.push({
         type: "comet-wifi-holiday-card",
         name: "Comet Wi-Fi Holiday Mode",
-        preview: true,
         description: "Manage holiday mode for your Eurotronic Comet Wi-Fi thermostat.",
       });
     }

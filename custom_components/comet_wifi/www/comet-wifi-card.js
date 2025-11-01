@@ -432,7 +432,6 @@ if (!customElements.get("comet-wifi-card")) {
       window.customCards.push({
         type: "comet-wifi-card",
         name: "Comet Wi-Fi Schedule Card",
-        preview: true,
         description: "A custom card to manage Eurotronic Comet Wi-Fi weekly heating schedules.",
       });
     }
