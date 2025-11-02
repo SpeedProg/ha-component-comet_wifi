@@ -1,5 +1,3 @@
-console.log("[comet-wifi-holiday-card] script executing, customElements=", typeof customElements.get);
-
 if (!customElements.get("comet-wifi-holiday-card-editor")) {
 
   const EDITOR_SCHEMA = [
@@ -75,7 +73,6 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
   }
 
   customElements.define("comet-wifi-holiday-card-editor", CometWifiHolidayCardEditor);
-  console.log("[comet-wifi-holiday-card] editor defined, get()=", !!customElements.get("comet-wifi-holiday-card-editor"));
 }
 
 if (!customElements.get("comet-wifi-holiday-card")) {
@@ -432,16 +429,6 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   }
 
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
-  console.log("[comet-wifi-holiday-card] card defined, get()=", !!customElements.get("comet-wifi-holiday-card"));
-
-  // Fallback: scoped custom element registry may miss global definitions
-  setTimeout(() => {
-    if (!customElements.get("comet-wifi-holiday-card")) {
-      console.warn("[comet-wifi-holiday-card] re-registering via setTimeout fallback");
-      try { customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard); }
-      catch(e) { console.error("[comet-wifi-holiday-card] fallback failed:", e); }
-    }
-  }, 0);
 
   window.customCards = window.customCards || [];
   try {
@@ -455,6 +442,4 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   } catch (e) {
     console.error("Failed to register comet-wifi-holiday-card in customCards:", e);
   }
-
-  console.log("[comet-wifi-holiday-card] registration complete, get()=", !!customElements.get("comet-wifi-holiday-card"));
 }
