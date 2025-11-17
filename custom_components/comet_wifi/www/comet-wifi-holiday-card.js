@@ -58,7 +58,6 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       }
       const missing = [];
       if (!config.climate_entity) missing.push("climate entity");
-      if (!config.holiday_entity) missing.push("holiday binary sensor");
       if (missing.length > 0) {
         this._validationMsg.textContent = "Required: " + missing.join(", ") + ".";
         this._validationMsg.style.display = "block";
@@ -69,6 +68,11 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
   }
 
   customElements.define("comet-wifi-holiday-card-editor", CometWifiHolidayCardEditor);
+  setTimeout(() => {
+    if (!customElements.get("comet-wifi-holiday-card-editor")) {
+      try { customElements.define("comet-wifi-holiday-card-editor", CometWifiHolidayCardEditor); } catch (e) {}
+    }
+  }, 0);
 }
 
 if (!customElements.get("comet-wifi-holiday-card")) {
@@ -424,6 +428,11 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   }
 
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
+  setTimeout(() => {
+    if (!customElements.get("comet-wifi-holiday-card")) {
+      try { customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard); } catch (e) {}
+    }
+  }, 0);
 
   window.customCards = window.customCards || [];
   try {

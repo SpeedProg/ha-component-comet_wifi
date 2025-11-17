@@ -240,7 +240,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not hass.data.get(DOMAIN, {}).get("_cards_registered"):
         hass.data[DOMAIN]["_cards_registered"] = True
         www_path = Path(__file__).parent / "www"
-        card_files = ["comet-wifi-holiday-card.js", "comet-wifi-card.js"]
+        card_files = ["comet-wifi-card.js", "comet-wifi-holiday-card.js"]
 
         static_configs = [
             StaticPathConfig(
