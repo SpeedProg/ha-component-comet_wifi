@@ -5,10 +5,6 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       name: "climate_entity",
       selector: { entity: { domain: "climate" } },
     },
-    {
-      name: "holiday_entity",
-      selector: { entity: { domain: "binary_sensor" } },
-    },
   ];
 
   class CometWifiHolidayCardEditor extends HTMLElement {
@@ -86,7 +82,6 @@ if (!customElements.get("comet-wifi-holiday-card")) {
       return {
         type: "custom:comet-wifi-holiday-card",
         climate_entity: "",
-        holiday_entity: "",
       };
     }
 
@@ -98,7 +93,7 @@ if (!customElements.get("comet-wifi-holiday-card")) {
       this._hass = hass;
 
       const climateEntity = this.config.climate_entity;
-      const holidayEntity = this.config.holiday_entity;
+      const holidayEntity = this.config.holiday_entity || (climateEntity && hass.states[climateEntity]?.attributes?.holiday_entity);
 
       if (!climateEntity || !holidayEntity) {
         this.innerHTML = `<ha-card style="padding: 16px; color: var(--secondary-text-color, #727272);">Configure this card in the visual editor — select a climate entity and a holiday binary sensor.</ha-card>`;

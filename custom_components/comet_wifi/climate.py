@@ -16,6 +16,7 @@ from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -102,6 +103,7 @@ class CometWifiClimate(ClimateEntity):
         self._raw_payloads: dict[str, str] = {}
         # Each day maps to a list of {time: "HH:MM", temperature: float}
         self._schedules: dict[str, list[dict[str, str | float]]] = {day: [] for day in DAYS_OF_WEEK}
+        self._holiday_entity_id: str | None = None
 
     @property
     def name(self) -> str:
@@ -160,6 +162,8 @@ class CometWifiClimate(ClimateEntity):
         attrs: dict[str, Any] = {"raw_payloads": self._raw_payloads}
         for day in DAYS_OF_WEEK:
             attrs[f"schedule_{day}"] = self._schedules[day]
+        if self._holiday_entity_id:
+            attrs["holiday_entity"] = self._holiday_entity_id
         return attrs
 
     async def async_added_to_hass(self) -> None:
@@ -226,6 +230,17 @@ class CometWifiClimate(ClimateEntity):
                 async_telemetry_received,
             )
         )
+
+        # Resolve sibling holiday binary sensor entity_id from entity registry
+        registry = er.async_get(self.hass)
+        for entry in registry.entities.values():
+            if (
+                entry.unique_id == f"{self._device_id}_{self._mac}_holiday"
+                and entry.domain == "binary_sensor"
+                and entry.platform == DOMAIN
+            ):
+                self._holiday_entity_id = entry.entity_id
+                break
 
     def _decode_schedule(self, suffix: str, payload: str) -> None:
         """Decode daily heating schedules from raw hex payload."""
