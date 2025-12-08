@@ -171,7 +171,6 @@ class CometWifiClimate(ClimateEntity):
                 if (
                     entry.unique_id == f"{self._device_id}_{self._mac}_holiday"
                     and entry.domain == "binary_sensor"
-                    and entry.platform == DOMAIN
                 ):
                     self._holiday_entity_id = entry.entity_id
                     break
