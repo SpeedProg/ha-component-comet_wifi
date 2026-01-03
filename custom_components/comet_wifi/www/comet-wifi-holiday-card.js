@@ -90,6 +90,7 @@ if (!customElements.get("comet-wifi-holiday-card")) {
     }
 
     setConfig(config) {
+      console.log("[holiday] setConfig", config);
       this.config = config || {};
     }
 
@@ -98,6 +99,13 @@ if (!customElements.get("comet-wifi-holiday-card")) {
 
       const climateEntity = this.config.climate_entity;
       const stateObj = climateEntity && hass.states[climateEntity];
+
+      if (stateObj) {
+        console.log("[holiday] climate state attributes:", stateObj.attributes);
+        console.log("[holiday] holiday_entity attr:", stateObj.attributes?.holiday_entity);
+        console.log("[holiday] known attribute keys:", Object.keys(stateObj.attributes));
+      }
+
       const holidayAttr = stateObj?.attributes?.holiday_entity;
       const holidayEntity = this.config.holiday_entity || holidayAttr;
 
