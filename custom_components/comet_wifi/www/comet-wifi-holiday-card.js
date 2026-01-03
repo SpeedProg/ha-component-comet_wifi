@@ -68,11 +68,6 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
   }
 
   customElements.define("comet-wifi-holiday-card-editor", CometWifiHolidayCardEditor);
-  (function _retryDefine(tag, ctor, n) {
-    if (n <= 0 || customElements.get(tag)) return;
-    try { customElements.define(tag, ctor); } catch (e) {}
-    setTimeout(_retryDefine, 200, tag, ctor, n - 1);
-  })("comet-wifi-holiday-card-editor", CometWifiHolidayCardEditor, 20);
 }
 
 if (!customElements.get("comet-wifi-holiday-card")) {
@@ -90,7 +85,6 @@ if (!customElements.get("comet-wifi-holiday-card")) {
     }
 
     setConfig(config) {
-      console.log("[holiday] setConfig", config);
       this.config = config || {};
     }
 
@@ -99,13 +93,6 @@ if (!customElements.get("comet-wifi-holiday-card")) {
 
       const climateEntity = this.config.climate_entity;
       const stateObj = climateEntity && hass.states[climateEntity];
-
-      if (stateObj) {
-        console.log("[holiday] climate state attributes:", stateObj.attributes);
-        console.log("[holiday] holiday_entity attr:", stateObj.attributes?.holiday_entity);
-        console.log("[holiday] known attribute keys:", Object.keys(stateObj.attributes));
-      }
-
       const holidayAttr = stateObj?.attributes?.holiday_entity;
       const holidayEntity = this.config.holiday_entity || holidayAttr;
 
@@ -438,11 +425,19 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   }
 
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
-  (function _retryDefine(tag, ctor, n) {
-    if (n <= 0 || customElements.get(tag)) return;
-    try { customElements.define(tag, ctor); } catch (e) {}
-    setTimeout(_retryDefine, 200, tag, ctor, n - 1);
-  })("comet-wifi-holiday-card", CometWifiHolidayCard, 20);
+
+  // Scoped custom element registry: auto-register in new shadow roots
+  (function patchAttachShadow(tag, ctor) {
+    if (typeof Element.prototype.attachShadow !== "function") return;
+    const native = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function(init) {
+      const root = native.call(this, init);
+      if (root.customElements && !root.customElements.get(tag)) {
+        try { root.customElements.define(tag, ctor); } catch (e) {}
+      }
+      return root;
+    };
+  })("comet-wifi-holiday-card", CometWifiHolidayCard);
 
   window.customCards = window.customCards || [];
   try {

@@ -64,11 +64,6 @@ if (!customElements.get("comet-wifi-card-editor")) {
   }
 
   customElements.define("comet-wifi-card-editor", CometWifiCardEditor);
-  (function _retryDefine(tag, ctor, n) {
-    if (n <= 0 || customElements.get(tag)) return;
-    try { customElements.define(tag, ctor); } catch (e) {}
-    setTimeout(_retryDefine, 200, tag, ctor, n - 1);
-  })("comet-wifi-card-editor", CometWifiCardEditor, 20);
 }
 
 if (!customElements.get("comet-wifi-card")) {
@@ -430,11 +425,19 @@ if (!customElements.get("comet-wifi-card")) {
   }
 
   customElements.define("comet-wifi-card", CometWifiCard);
-  (function _retryDefine(tag, ctor, n) {
-    if (n <= 0 || customElements.get(tag)) return;
-    try { customElements.define(tag, ctor); } catch (e) {}
-    setTimeout(_retryDefine, 200, tag, ctor, n - 1);
-  })("comet-wifi-card", CometWifiCard, 20);
+
+  // Scoped custom element registry: auto-register in new shadow roots
+  (function patchAttachShadow(tag, ctor) {
+    if (typeof Element.prototype.attachShadow !== "function") return;
+    const native = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function(init) {
+      const root = native.call(this, init);
+      if (root.customElements && !root.customElements.get(tag)) {
+        try { root.customElements.define(tag, ctor); } catch (e) {}
+      }
+      return root;
+    };
+  })("comet-wifi-card", CometWifiCard);
 
   window.customCards = window.customCards || [];
   try {

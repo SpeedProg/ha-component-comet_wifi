@@ -166,24 +166,12 @@ class CometWifiClimate(ClimateEntity):
         # Lazy lookup: retry if holiday sensor entity not yet resolved
         # (sibling entity may not be registered yet during concurrent setup)
         if not self._holiday_entity_id:
-            _LOGGER.warning("[holiday_lookup] starting lookup for device_id=%s mac=%s", self._device_id, self._mac)
             registry = er.async_get(self.hass)
-            count = 0
+            target_uid = f"{self._device_id}_{self._mac}_holiday"
             for entry in registry.entities.values():
-                count += 1
-                target_uid = f"{self._device_id}_{self._mac}_holiday"
-                _LOGGER.warning(
-                    "[holiday_lookup] entry uid=%s domain=%s platform=%s matches_uid=%s matches_domain=%s",
-                    entry.unique_id, entry.domain, entry.platform,
-                    entry.unique_id == target_uid,
-                    entry.domain == "binary_sensor",
-                )
                 if entry.unique_id == target_uid and entry.domain == "binary_sensor":
                     self._holiday_entity_id = entry.entity_id
-                    _LOGGER.warning("[holiday_lookup] FOUND! holiday_entity_id=%s", self._holiday_entity_id)
                     break
-            if not self._holiday_entity_id:
-                _LOGGER.warning("[holiday_lookup] NOT FOUND among %d entities", count)
 
         if self._holiday_entity_id:
             attrs["holiday_entity"] = self._holiday_entity_id
