@@ -64,11 +64,11 @@ if (!customElements.get("comet-wifi-card-editor")) {
   }
 
   customElements.define("comet-wifi-card-editor", CometWifiCardEditor);
-  setTimeout(() => {
-    if (!customElements.get("comet-wifi-card-editor")) {
-      try { customElements.define("comet-wifi-card-editor", CometWifiCardEditor); } catch (e) {}
-    }
-  }, 0);
+  (function _retryDefine(tag, ctor, n) {
+    if (n <= 0 || customElements.get(tag)) return;
+    try { customElements.define(tag, ctor); } catch (e) {}
+    setTimeout(_retryDefine, 200, tag, ctor, n - 1);
+  })("comet-wifi-card-editor", CometWifiCardEditor, 20);
 }
 
 if (!customElements.get("comet-wifi-card")) {
@@ -430,11 +430,11 @@ if (!customElements.get("comet-wifi-card")) {
   }
 
   customElements.define("comet-wifi-card", CometWifiCard);
-  setTimeout(() => {
-    if (!customElements.get("comet-wifi-card")) {
-      try { customElements.define("comet-wifi-card", CometWifiCard); } catch (e) {}
-    }
-  }, 0);
+  (function _retryDefine(tag, ctor, n) {
+    if (n <= 0 || customElements.get(tag)) return;
+    try { customElements.define(tag, ctor); } catch (e) {}
+    setTimeout(_retryDefine, 200, tag, ctor, n - 1);
+  })("comet-wifi-card", CometWifiCard, 20);
 
   window.customCards = window.customCards || [];
   try {

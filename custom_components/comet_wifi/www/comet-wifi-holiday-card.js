@@ -68,11 +68,11 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
   }
 
   customElements.define("comet-wifi-holiday-card-editor", CometWifiHolidayCardEditor);
-  setTimeout(() => {
-    if (!customElements.get("comet-wifi-holiday-card-editor")) {
-      try { customElements.define("comet-wifi-holiday-card-editor", CometWifiHolidayCardEditor); } catch (e) {}
-    }
-  }, 0);
+  (function _retryDefine(tag, ctor, n) {
+    if (n <= 0 || customElements.get(tag)) return;
+    try { customElements.define(tag, ctor); } catch (e) {}
+    setTimeout(_retryDefine, 200, tag, ctor, n - 1);
+  })("comet-wifi-holiday-card-editor", CometWifiHolidayCardEditor, 20);
 }
 
 if (!customElements.get("comet-wifi-holiday-card")) {
@@ -438,11 +438,11 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   }
 
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
-  setTimeout(() => {
-    if (!customElements.get("comet-wifi-holiday-card")) {
-      try { customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard); } catch (e) {}
-    }
-  }, 0);
+  (function _retryDefine(tag, ctor, n) {
+    if (n <= 0 || customElements.get(tag)) return;
+    try { customElements.define(tag, ctor); } catch (e) {}
+    setTimeout(_retryDefine, 200, tag, ctor, n - 1);
+  })("comet-wifi-holiday-card", CometWifiHolidayCard, 20);
 
   window.customCards = window.customCards || [];
   try {
