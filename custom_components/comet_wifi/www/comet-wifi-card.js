@@ -426,18 +426,26 @@ if (!customElements.get("comet-wifi-card")) {
 
   customElements.define("comet-wifi-card", CometWifiCard);
 
-  // Scoped custom element registry: auto-register in new shadow roots
-  (function patchAttachShadow(tag, ctor) {
-    if (typeof Element.prototype.attachShadow !== "function") return;
-    const native = Element.prototype.attachShadow;
-    Element.prototype.attachShadow = function(init) {
-      const root = native.call(this, init);
-      if (root.customElements && !root.customElements.get(tag)) {
-        try { root.customElements.define(tag, ctor); } catch (e) {}
-      }
-      return root;
-    };
-  })("comet-wifi-card", CometWifiCard);
+  // HA uses a scoped CustomElementRegistry for the card picker.
+  (function patchRegistry(CTOR) {
+    const TAG = "comet-wifi-card";
+    if (typeof customElements.get === "function") {
+      const _get = customElements.get.bind(customElements);
+      customElements.get = function(name) {
+        return _get(name) || (name === TAG ? CTOR : null);
+      };
+    }
+    if (typeof document.createElement === "function") {
+      const _createElement = document.createElement.bind(document);
+      document.createElement = function(name, opts) {
+        const el = _createElement(name, opts);
+        if (name === TAG && !(el instanceof CTOR)) {
+          Object.setPrototypeOf(el, CTOR.prototype);
+        }
+        return el;
+      };
+    }
+  })(CometWifiCard);
 
   window.customCards = window.customCards || [];
   try {

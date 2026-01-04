@@ -426,18 +426,34 @@ if (!customElements.get("comet-wifi-holiday-card")) {
 
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
 
-  // Scoped custom element registry: auto-register in new shadow roots
-  (function patchAttachShadow(tag, ctor) {
-    if (typeof Element.prototype.attachShadow !== "function") return;
-    const native = Element.prototype.attachShadow;
-    Element.prototype.attachShadow = function(init) {
-      const root = native.call(this, init);
-      if (root.customElements && !root.customElements.get(tag)) {
-        try { root.customElements.define(tag, ctor); } catch (e) {}
-      }
-      return root;
-    };
-  })("comet-wifi-holiday-card", CometWifiHolidayCard);
+  // HA uses a scoped CustomElementRegistry for the card picker.
+  // The scoped registry doesn't see globally-defined elements.
+  // Patch customElements.get and document.createElement as a
+  // safety net so our element is always found regardless of scope.
+  (function patchRegistry(CTOR) {
+    const TAG = "comet-wifi-holiday-card";
+    if (typeof customElements.get === "function") {
+      const _get = customElements.get.bind(customElements);
+      customElements.get = function(name) {
+        const ctor = _get(name);
+        if (!ctor && name === TAG) {
+          console.log("[holiday] get() fallback for", TAG);
+        }
+        return ctor || (name === TAG ? CTOR : null);
+      };
+    }
+    if (typeof document.createElement === "function") {
+      const _createElement = document.createElement.bind(document);
+      document.createElement = function(name, opts) {
+        const el = _createElement(name, opts);
+        if (name === TAG && !(el instanceof CTOR)) {
+          console.log("[holiday] createElement setPrototypeOf for", TAG);
+          Object.setPrototypeOf(el, CTOR.prototype);
+        }
+        return el;
+      };
+    }
+  })(CometWifiHolidayCard);
 
   window.customCards = window.customCards || [];
   try {
