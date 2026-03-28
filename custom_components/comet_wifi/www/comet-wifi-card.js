@@ -427,9 +427,17 @@ if (!customElements.get("comet-wifi-card")) {
   customElements.define("comet-wifi-card", CometWifiCard);
 
   // HA uses a scoped CustomElementRegistry for the card picker.
+  // Patch the prototype so ALL registry instances (including
+  // captured references) see our element.
   (function patchRegistry(CTOR) {
     const TAG = "comet-wifi-card";
-    if (typeof customElements.get === "function") {
+    const proto = customElements?.constructor?.prototype;
+    if (proto && proto !== Object.prototype && typeof proto.get === "function") {
+      const _protoGet = proto.get.bind(proto);
+      proto.get = function(name) {
+        return _protoGet(name) || (name === TAG ? CTOR : null);
+      };
+    } else if (typeof customElements.get === "function") {
       const _get = customElements.get.bind(customElements);
       customElements.get = function(name) {
         return _get(name) || (name === TAG ? CTOR : null);

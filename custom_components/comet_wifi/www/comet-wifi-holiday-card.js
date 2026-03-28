@@ -427,73 +427,35 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
 
   // HA uses a scoped CustomElementRegistry for the card picker.
-  // The scoped registry doesn't see globally-defined elements.
-  // Debug: trace ALL calls to find which registry HA actually uses.
-  (function debugRegistry(CTOR) {
+  // The scoped registry captures a reference before our script runs,
+  // so patching window.customElements.get doesn't affect it.
+  // Instead, patch the prototype so ALL registry instances (including
+  // captured ones) see our element.
+  (function patchRegistry(CTOR) {
     const TAG = "comet-wifi-holiday-card";
-    console.log("[holiday] debugRegistry running, CTOR=", CTOR);
-
-    // 1. customElements.get log
-    if (typeof customElements.get === "function") {
+    const proto = customElements?.constructor?.prototype;
+    if (proto && proto !== Object.prototype && typeof proto.get === "function") {
+      const _protoGet = proto.get.bind(proto);
+      proto.get = function(name) {
+        return _protoGet(name) || (name === TAG ? CTOR : null);
+      };
+    } else if (typeof customElements.get === "function") {
       const _get = customElements.get.bind(customElements);
       customElements.get = function(name) {
-        const result = _get(name);
-        if (name && name.includes("comet")) {
-          console.log("[holiday] GET '%s' => %s (typeof=%s)", name, !!result, typeof result);
-        }
-        if (!result && name === TAG) {
-          console.log("[holiday] GET fallback for '%s', returning CTOR", name);
-          return CTOR;
-        }
-        return result;
+        return _get(name) || (name === TAG ? CTOR : null);
       };
     }
-
-    // 2. document.createElement log
+    // Safety net: upgrade elements created without proper registration
     if (typeof document.createElement === "function") {
-      const _ce = document.createElement.bind(document);
+      const _createElement = document.createElement.bind(document);
       document.createElement = function(name, opts) {
-        const el = _ce(name, opts);
-        if (name && name.includes("comet")) {
-          console.log("[holiday] CREATE '%s' => ctor=%s instanceof=%s", name, el.constructor.name, el instanceof CTOR);
-        }
+        const el = _createElement(name, opts);
         if (name === TAG && !(el instanceof CTOR)) {
           Object.setPrototypeOf(el, CTOR.prototype);
-          console.log("[holiday] CREATE setPrototypeOf for", name);
         }
         return el;
       };
     }
-
-    // 3. Try loadCardHelpers for scoped registry access
-    async function tryViaHelpers() {
-      console.log("[holiday] trying loadCardHelpers...");
-      try {
-        if (typeof window.loadCardHelpers !== "function") {
-          console.log("[holiday] loadCardHelpers not available");
-          return;
-        }
-        const helpers = await window.loadCardHelpers();
-        console.log("[holiday] loadCardHelpers keys:", Object.keys(helpers));
-        for (const key of Object.keys(helpers)) {
-          const val = helpers[key];
-          if (val && typeof val === "object") {
-            if (typeof val.get === "function" && typeof val.define === "function") {
-              console.log("[holiday] FOUND scoped registry at helpers." + key, val);
-              try {
-                val.define(TAG, CTOR);
-                console.log("[holiday] defined element in helpers." + key);
-              } catch (e) {
-                console.log("[holiday] define on helpers." + key + " failed:", e.message);
-              }
-            }
-          }
-        }
-      } catch (e) {
-        console.warn("[holiday] loadCardHelpers error:", e.message);
-      }
-    }
-    tryViaHelpers();
   })(CometWifiHolidayCard);
 
   window.customCards = window.customCards || [];
