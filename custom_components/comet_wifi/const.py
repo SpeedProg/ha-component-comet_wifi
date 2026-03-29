@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 DOMAIN = "comet_wifi"
-VERSION = "1.1.5"
+VERSION = "2.0.0"
 
 # Topic topology namespaces
 NAMESPACE_SET = "S"

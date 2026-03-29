@@ -240,20 +240,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not hass.data.get(DOMAIN, {}).get("_cards_registered"):
         hass.data[DOMAIN]["_cards_registered"] = True
         www_path = Path(__file__).parent / "www"
-        card_files = ["comet-wifi-card.js", "comet-wifi-holiday-card.js"]
+        bundle_file = "comet-wifi-bundle.js"
 
-        static_configs = [
-            StaticPathConfig(
-                url_path=f"/{DOMAIN}/{filename}",
-                path=str(www_path / filename),
-                cache_headers=True,
-            )
-            for filename in card_files
-        ]
-        await hass.http.async_register_static_paths(static_configs)
+        await hass.http.async_register_static_paths(
+            [
+                StaticPathConfig(
+                    url_path=f"/{DOMAIN}/{bundle_file}",
+                    path=str(www_path / bundle_file),
+                    cache_headers=True,
+                )
+            ]
+        )
 
-        for filename in card_files:
-            add_extra_js_url(hass, f"/{DOMAIN}/{filename}?v={VERSION}")
+        add_extra_js_url(hass, f"/{DOMAIN}/{bundle_file}?v={VERSION}")
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
