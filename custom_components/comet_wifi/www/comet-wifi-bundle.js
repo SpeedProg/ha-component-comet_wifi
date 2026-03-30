@@ -525,6 +525,18 @@ if (!customElements.get("comet-wifi-holiday-card")) {
       const holidayAttr = stateObj?.attributes?.holiday_entity;
       const holidayEntity = this.config.holiday_entity || holidayAttr;
 
+      if (climateEntity && stateObj) {
+        console.log("[holiday] climate entity:", climateEntity);
+        console.log("[holiday] stateObj attributes:", JSON.stringify(stateObj.attributes, null, 2));
+        console.log("[holiday] holiday_entity attr:", holidayAttr);
+        const holidayStates = Object.entries(hass.states).filter(([eid]) =>
+          eid.toLowerCase().includes("holiday")
+        ).map(([eid, s]) => `${eid}: state=${s.state} attrs=${JSON.stringify(s.attributes)}`);
+        console.log("[holiday] holiday-related states:", holidayStates);
+      } else {
+        console.log("[holiday] climate entity not found:", climateEntity, !!stateObj);
+      }
+
       if (!climateEntity || !holidayEntity) {
         this.innerHTML = `<ha-card style="padding: 16px; color: var(--secondary-text-color, #727272);">Configure this card in the visual editor — select a climate entity and a holiday binary sensor.</ha-card>`;
         return;
