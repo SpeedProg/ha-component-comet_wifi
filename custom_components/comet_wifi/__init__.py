@@ -90,6 +90,7 @@ async def _do_comm_test_refresh(
 PLATFORMS = [
     Platform.BUTTON,
     Platform.CLIMATE,
+    Platform.BINARY_SENSOR,
     Platform.SWITCH,
     Platform.NUMBER,
     Platform.SELECT,

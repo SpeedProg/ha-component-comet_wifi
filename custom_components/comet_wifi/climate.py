@@ -169,7 +169,7 @@ class CometWifiClimate(ClimateEntity):
             registry = er.async_get(self.hass)
             target_uid = f"{self._device_id}_{self._mac}_holiday"
             for entry in registry.entities.values():
-                if entry.unique_id == target_uid and entry.domain == "sensor":
+                if entry.unique_id == target_uid and entry.domain == "binary_sensor":
                     self._holiday_entity_id = entry.entity_id
                     break
 
