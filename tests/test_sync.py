@@ -31,6 +31,7 @@ async def test_climate_target_temp_sync() -> None:
         mac="001122334455",
         name="Test Thermostat",
     )
+    climate.hass = hass
 
     with patch("comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
         # Happy Path: Set target temperature
@@ -42,6 +43,7 @@ async def test_climate_target_temp_sync() -> None:
             "02/test_device/001122334455/S/A0",
             "#2B",
             qos=1,
+            retain=False,
         )
         # Expected sync: SYNC_TEMP_MODE formatted
         mock_publish.assert_any_call(
@@ -49,6 +51,7 @@ async def test_climate_target_temp_sync() -> None:
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_TEMP_MODE:08X}",
             qos=1,
+            retain=False,
         )
 
 
@@ -64,6 +67,7 @@ async def test_climate_preset_mode_sync() -> None:
         mac="001122334455",
         name="Test Thermostat",
     )
+    climate.hass = hass
 
     with patch("comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
         # Happy Path: Set preset mode to Window Open
@@ -74,12 +78,14 @@ async def test_climate_preset_mode_sync() -> None:
             "02/test_device/001122334455/S/BD",
             "#0010",
             qos=1,
+            retain=False,
         )
         mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_TEMP_MODE:08X}",
             qos=1,
+            retain=False,
         )
 
 
@@ -90,6 +96,7 @@ async def test_temp_offset_sync() -> None:
     entry = MagicMock()
 
     offset = CometWifiTempOffset(
+        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -105,12 +112,14 @@ async def test_temp_offset_sync() -> None:
             "02/test_device/001122334455/S/A2",
             "#03",
             qos=1,
+            retain=False,
         )
         mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_OFFSET:08X}",
             qos=1,
+            retain=False,
         )
 
 
@@ -121,6 +130,7 @@ async def test_window_duration_sync() -> None:
     entry = MagicMock()
 
     duration = CometWifiWindowDuration(
+        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -137,12 +147,14 @@ async def test_window_duration_sync() -> None:
             "02/test_device/001122334455/S/A5",
             "#082D",
             qos=1,
+            retain=False,
         )
         mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_WINDOW_CONFIG:08X}",
             qos=1,
+            retain=False,
         )
 
 
@@ -153,6 +165,7 @@ async def test_window_sensitivity_sync() -> None:
     entry = MagicMock()
 
     sensitivity = CometWifiWindowSensitivity(
+        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -169,12 +182,14 @@ async def test_window_sensitivity_sync() -> None:
             "02/test_device/001122334455/S/A5",
             "#0C1E",
             qos=1,
+            retain=False,
         )
         mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_WINDOW_CONFIG:08X}",
             qos=1,
+            retain=False,
         )
 
 
@@ -185,6 +200,7 @@ async def test_switch_toggle_sync() -> None:
     entry = MagicMock()
 
     switch = CometWifiSwitch(
+        hass=hass,
         entry=entry,
         device_id="test_device",
         mac="001122334455",
@@ -205,12 +221,14 @@ async def test_switch_toggle_sync() -> None:
             "02/test_device/001122334455/S/A3",
             "#0408000000",
             qos=1,
+            retain=False,
         )
         mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_SETTINGS:08X}",
             qos=1,
+            retain=False,
         )
 
 
@@ -223,6 +241,8 @@ async def test_startup_and_force_refresh_sync() -> None:
     hass.services.has_service = MagicMock(return_value=False)
     hass.config_entries = MagicMock()
     hass.config_entries.async_forward_entry_setups = AsyncMock()
+    hass.http = MagicMock()
+    hass.http.async_register_static_paths = AsyncMock()
 
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test_entry"
@@ -245,6 +265,7 @@ async def test_startup_and_force_refresh_sync() -> None:
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_ALL:08X}",
             qos=1,
+            retain=False,
         )
 
         # Retrieve registered force_refresh service callback
@@ -270,6 +291,7 @@ async def test_startup_and_force_refresh_sync() -> None:
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_ALL:08X}",
             qos=1,
+            retain=False,
         )
 
 
@@ -282,6 +304,8 @@ async def test_comm_test_boot_sync() -> None:
     hass.services.has_service = MagicMock(return_value=False)
     hass.config_entries = MagicMock()
     hass.config_entries.async_forward_entry_setups = AsyncMock()
+    hass.http = MagicMock()
+    hass.http.async_register_static_paths = AsyncMock()
 
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test_entry"
@@ -336,6 +360,7 @@ async def test_comm_test_boot_sync() -> None:
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_ALL:08X}",
             qos=1,
+            retain=False,
         )
 
 
@@ -348,6 +373,8 @@ async def test_set_schedule_sync() -> None:
     hass.services.has_service = MagicMock(return_value=False)
     hass.config_entries = MagicMock()
     hass.config_entries.async_forward_entry_setups = AsyncMock()
+    hass.http = MagicMock()
+    hass.http.async_register_static_paths = AsyncMock()
 
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test_entry"
@@ -392,11 +419,13 @@ async def test_set_schedule_sync() -> None:
             "02/test_device/001122334455/S/A9",
             "#33A9",
             qos=1,
+            retain=False,
         )
         mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             "#00020000",
             qos=1,
+            retain=False,
         )
 

@@ -163,15 +163,14 @@ class CometWifiClimate(ClimateEntity):
         for day in DAYS_OF_WEEK:
             attrs[f"schedule_{day}"] = self._schedules[day]
 
-        # Lazy lookup: retry if holiday sensor entity not yet resolved
+        # Lazy lookup: retry if holiday binary sensor entity not yet resolved
         # (sibling entity may not be registered yet during concurrent setup)
         if not self._holiday_entity_id:
             registry = er.async_get(self.hass)
             target_uid = f"{self._device_id}_{self._mac}_holiday"
-            for entry in registry.entities.values():
-                if entry.unique_id == target_uid and entry.domain == "binary_sensor":
-                    self._holiday_entity_id = entry.entity_id
-                    break
+            entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, target_uid)
+            if entity_id:
+                self._holiday_entity_id = entity_id
 
         if self._holiday_entity_id:
             attrs["holiday_entity"] = self._holiday_entity_id
