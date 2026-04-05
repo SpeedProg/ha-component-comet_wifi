@@ -243,23 +243,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         www_path = Path(__file__).parent / "www"
         bundle_file = "comet-wifi-bundle.js"
 
-        # Register the bundle AND the old individual file paths as aliases.
-        # The old paths are needed because HA's Service Worker may have
-        # cached the previous Lovelace HTML that referenced them.
         await hass.http.async_register_static_paths(
             [
                 StaticPathConfig(
                     url_path=f"/{DOMAIN}/{bundle_file}",
-                    path=str(www_path / bundle_file),
-                    cache_headers=True,
-                ),
-                StaticPathConfig(
-                    url_path=f"/{DOMAIN}/comet-wifi-card.js",
-                    path=str(www_path / bundle_file),
-                    cache_headers=True,
-                ),
-                StaticPathConfig(
-                    url_path=f"/{DOMAIN}/comet-wifi-holiday-card.js",
                     path=str(www_path / bundle_file),
                     cache_headers=True,
                 ),
