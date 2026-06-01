@@ -34,7 +34,7 @@ if (!customElements.get("comet-wifi-card-editor")) {
       this._form.schema = EDITOR_SCHEMA;
 
       this._form.addEventListener("value-changed", (ev) => {
-        const config = { ...this._config, ...ev.detail.value };
+        const config = ev.detail.value;
         const event = new CustomEvent("config-changed", {
           detail: { config },
           bubbles: true,
@@ -68,9 +68,6 @@ if (!customElements.get("comet-wifi-card-editor")) {
 
 if (!customElements.get("comet-wifi-card")) {
 
-  const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-  const MAX_SETPOINTS = 9;
-
   class CometWifiCard extends HTMLElement {
     static getConfigElement() {
       return document.createElement("comet-wifi-card-editor");
@@ -93,7 +90,8 @@ if (!customElements.get("comet-wifi-card")) {
 
     _extractSchedules(stateObj) {
       const schedules = {};
-      DAYS.forEach(day => {
+      const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+      days.forEach(day => {
         const raw = stateObj.attributes[`schedule_${day}`];
         schedules[day] = raw ? JSON.parse(JSON.stringify(raw)) : [];
       });
@@ -109,24 +107,6 @@ if (!customElements.get("comet-wifi-card")) {
       }
     }
 
-    _setDirty() {
-      if (!this._dirty) {
-        this._dirty = true;
-        const el = this.querySelector("#dirty-indicator");
-        if (el) el.style.display = "inline";
-      }
-    }
-
-    _clearDirty() {
-      this._dirty = false;
-      const el = this.querySelector("#dirty-indicator");
-      if (el) el.style.display = "none";
-    }
-
-    _dayLabel(day) {
-      return day.charAt(0).toUpperCase() + day.slice(1, 3);
-    }
-
     set hass(hass) {
       this._hass = hass;
       const entityId = this.config.entity;
@@ -139,274 +119,304 @@ if (!customElements.get("comet-wifi-card")) {
 
       if (!this._initialized) {
         this._initialized = true;
-        this._dirty = false;
         this._selectedDay = "monday";
         this._schedules = this._extractSchedules(stateObj);
-        this._applyDays = new Set(["monday"]);
         this._render();
-      } else if (!this._dirty) {
+      } else {
         this._updateFromState(stateObj);
       }
     }
 
     _render() {
       const cardTitle = this.config.name || "Comet Wi-Fi Schedule";
-      const count = this._applyDays.size;
-      const saveLabel = count === 1 ? "Save" : `Save to ${count} days`;
-
       this.innerHTML = `
         <style>
-          .comet-card { padding: 16px; border-radius: var(--ha-card-border-radius, 12px); background: var(--ha-card-background, var(--card-background-color, #ffffff)); box-shadow: var(--ha-card-box-shadow, none); border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0)); }
-          .header { font-size: 18px; font-weight: 500; margin-bottom: 12px; color: var(--primary-text-color, #212121); display: flex; justify-content: space-between; align-items: center; }
-          .dirty-badge { font-size: 12px; font-weight: 600; color: var(--error-color, #db4437); display: none; }
-          .tabs { display: flex; overflow-x: auto; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid var(--divider-color, #e0e0e0); padding-bottom: 8px; scrollbar-width: none; }
-          .tabs::-webkit-scrollbar { display: none; }
-          .tab { cursor: pointer; padding: 6px 12px; font-size: 13px; font-weight: 500; color: var(--secondary-text-color, #727272); border-radius: 6px; background: transparent; border: none; transition: all 0.2s; white-space: nowrap; }
-          .tab.active { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #ffffff); }
-          .section-label { font-size: 12px; font-weight: 500; color: var(--secondary-text-color, #727272); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
-          .setpoint-list { margin-bottom: 12px; }
-          .setpoint-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 10px; background: var(--secondary-background-color, #f5f5f5); border: 1px solid var(--divider-color, #e0e0e0); border-radius: 8px; }
-          .field-group { display: flex; align-items: center; gap: 4px; }
-          .field-label { font-size: 11px; color: var(--secondary-text-color, #727272); white-space: nowrap; }
-          input.setpoint-input { padding: 5px 6px; border-radius: 4px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--card-background-color, #ffffff); color: var(--primary-text-color, #212121); font-size: 13px; width: 70px; }
-          input.temp-input { width: 65px; }
-          .btn { cursor: pointer; padding: 6px 12px; border-radius: 6px; font-weight: 500; font-size: 12px; border: none; transition: background-color 0.2s, opacity 0.2s; }
-          .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-          .btn-primary { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #ffffff); }
-          .btn-danger { background: var(--error-color, #db4437); color: var(--text-primary-color, #ffffff); }
-          .btn-sm { padding: 4px 8px; font-size: 14px; line-height: 1; }
-          .btn-outline { background: transparent; border: 1px solid var(--divider-color, #e0e0e0); color: var(--primary-text-color, #212121); }
-          .btn-add { background: var(--secondary-background-color, #f5f5f5); color: var(--primary-color, #03a9f4); border: 1px dashed var(--primary-color, #03a9f4); width: 100%; text-align: center; margin-bottom: 12px; }
-          .apply-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; padding: 10px; background: var(--secondary-background-color, #f5f5f5); border-radius: 8px; }
-          .apply-label { font-size: 12px; font-weight: 500; color: var(--secondary-text-color, #727272); margin-right: 6px; }
-          .day-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; padding: 4px 8px; border-radius: 12px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--card-background-color, #ffffff); color: var(--primary-text-color, #212121); user-select: none; transition: all 0.15s; }
-          .day-pill.active { background: var(--primary-color, #03a9f4); color: var(--text-primary-color, #ffffff); border-color: var(--primary-color, #03a9f4); }
-          .day-pill.current { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 1px; }
-          .day-pill input { display: none; }
-          .footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-          .status-message { font-size: 12px; font-weight: 500; display: none; margin-right: auto; }
-          .status-success { color: var(--success-color, #4caf50); }
-          .status-error { color: var(--error-color, #db4437); }
-          .empty-state { text-align: center; color: var(--secondary-text-color, #727272); padding: 20px; font-size: 13px; }
+          .comet-card {
+            padding: 16px;
+            border-radius: var(--ha-card-border-radius, 12px);
+            background: var(--ha-card-background, var(--card-background-color, #ffffff));
+            box-shadow: var(--ha-card-box-shadow, none);
+            border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
+          }
+          .header {
+            font-size: 18px;
+            font-weight: 500;
+            margin-bottom: 16px;
+            color: var(--primary-text-color, #212121);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+          }
+          .tabs {
+            display: flex;
+            overflow-x: auto;
+            gap: 6px;
+            margin-bottom: 16px;
+            border-bottom: 1px solid var(--divider-color, #e0e0e0);
+            padding-bottom: 8px;
+            scrollbar-width: none;
+          }
+          .tabs::-webkit-scrollbar {
+            display: none;
+          }
+          .tab {
+            cursor: pointer;
+            padding: 6px 12px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--secondary-text-color, #727272);
+            border-radius: 6px;
+            background: transparent;
+            border: none;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+          }
+          .tab.active {
+            background-color: var(--primary-color, #03a9f4);
+            color: var(--text-primary-color, #ffffff);
+          }
+          .setpoint-list {
+            margin-bottom: 16px;
+          }
+          .setpoint-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+            padding: 12px;
+            background-color: var(--secondary-background-color, #f5f5f5);
+            border: 1px solid var(--divider-color, #e0e0e0);
+            border-radius: 8px;
+          }
+          .setpoint-inputs {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+          }
+          .field-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+          }
+          .field-label {
+            font-size: 12px;
+            color: var(--secondary-text-color, #727272);
+          }
+          input.setpoint-input {
+            padding: 6px 8px;
+            border-radius: 4px;
+            border: 1px solid var(--divider-color, #e0e0e0);
+            background-color: var(--card-background-color, #ffffff);
+            color: var(--primary-text-color, #212121);
+            font-size: 13px;
+          }
+          .btn {
+            cursor: pointer;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-weight: 500;
+            font-size: 13px;
+            border: none;
+            transition: background-color 0.2s ease, opacity 0.2s ease;
+          }
+          .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+          }
+          .btn-primary {
+            background-color: var(--primary-color, #03a9f4);
+            color: var(--text-primary-color, #ffffff);
+          }
+          .btn-danger {
+            background-color: var(--error-color, #db4437);
+            color: var(--text-primary-color, #ffffff);
+            padding: 6px 10px;
+          }
+          .btn-add {
+            background-color: var(--secondary-background-color, #f5f5f5);
+            color: var(--primary-color, #03a9f4);
+            border: 1px dashed var(--primary-color, #03a9f4);
+            width: 100%;
+            text-align: center;
+            margin-bottom: 16px;
+          }
+          .footer {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 12px;
+          }
+          .status-message {
+            font-size: 13px;
+            font-weight: 500;
+            display: none;
+          }
+          .status-success {
+            color: var(--success-color, #4caf50);
+          }
+          .status-error {
+            color: var(--error-color, #db4437);
+          }
+          .toggle-container {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: var(--primary-text-color, #212121);
+          }
         </style>
         <div class="comet-card">
           <div class="header">
             <span>${cardTitle}</span>
-            <span class="dirty-badge" id="dirty-indicator">● Unsaved</span>
           </div>
 
           <div class="tabs">
-            ${DAYS.map(d => `<button class="tab ${d === this._selectedDay ? "active" : ""}" data-day="${d}">${this._dayLabel(d)}</button>`).join("")}
+            ${["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+              .map(day => `<button class="tab ${day === this._selectedDay ? "active" : ""}" data-day="${day}">${day.charAt(0).toUpperCase() + day.slice(1, 3)}</button>`)
+              .join("")}
           </div>
 
-          <div class="section-label">Setpoints for ${this._dayLabel(this._selectedDay)} (max ${MAX_SETPOINTS})</div>
           <div class="setpoint-list" id="setpoints-container"></div>
-          <button class="btn btn-add" id="btn-add-setpoint" ${(this._schedules[this._selectedDay] || []).length >= MAX_SETPOINTS ? "disabled" : ""}>+ Add Setpoint</button>
 
-          <div class="section-label" style="margin-top: 16px;">Apply to days</div>
-          <div class="apply-row" id="apply-row">
-            <span class="apply-label">Save to:</span>
-            ${DAYS.map(d => `
-              <label class="day-pill ${this._applyDays.has(d) ? "active" : ""} ${d === this._selectedDay ? "current" : ""}" data-day="${d}">
-                <input type="checkbox" data-day="${d}" ${this._applyDays.has(d) ? "checked" : ""} ${d === this._selectedDay ? "disabled" : ""}>
-                ${this._dayLabel(d)}
-              </label>
-            `).join("")}
-          </div>
+          <button class="btn btn-add" id="btn-add-setpoint">+ Add Setpoint</button>
 
           <div class="footer">
             <span class="status-message" id="status-text"></span>
-            <button class="btn btn-outline" id="btn-reset">↺ Reset</button>
-            <button class="btn btn-primary" id="btn-save">${saveLabel}</button>
+            <button class="btn btn-primary" id="btn-save">Save Schedule</button>
           </div>
         </div>
       `;
 
-      this._renderSetpoints();
       this._bindEvents();
-    }
-
-    _renderSetpoints() {
-      const day = this._selectedDay;
-      const container = this.querySelector("#setpoints-container");
-      const setpoints = this._schedules[day] || [];
-      const addBtn = this.querySelector("#btn-add-setpoint");
-      addBtn.disabled = setpoints.length >= MAX_SETPOINTS;
-
-      if (setpoints.length === 0) {
-        container.innerHTML = `<div class="empty-state">No setpoints for ${this._dayLabel(day)}. Add one below.</div>`;
-        return;
-      }
-
-      container.innerHTML = setpoints.map((sp, i) => `
-        <div class="setpoint-row">
-          <div class="field-group">
-            <span class="field-label">Time</span>
-            <input type="time" class="setpoint-input time-input" data-index="${i}" value="${sp.time}">
-          </div>
-          <div class="field-group">
-            <span class="field-label">°C</span>
-            <input type="number" class="setpoint-input temp-input" data-index="${i}" min="7.5" max="28.5" step="0.5" value="${sp.temperature}">
-          </div>
-          <button class="btn btn-danger btn-sm btn-delete" data-index="${i}" title="Delete">×</button>
-        </div>
-      `).join("");
-
-      container.querySelectorAll(".time-input").forEach(inp => {
-        inp.addEventListener("change", (e) => {
-          const idx = parseInt(e.target.dataset.index);
-          this._schedules[day][idx].time = e.target.value;
-          this._setDirty();
-        });
-      });
-      container.querySelectorAll(".temp-input").forEach(inp => {
-        inp.addEventListener("change", (e) => {
-          const idx = parseInt(e.target.dataset.index);
-          this._schedules[day][idx].temperature = parseFloat(e.target.value);
-          this._setDirty();
-        });
-      });
-      container.querySelectorAll(".btn-delete").forEach(btn => {
-        btn.addEventListener("click", (e) => {
-          const idx = parseInt(e.target.dataset.index);
-          this._schedules[day].splice(idx, 1);
-          this._setDirty();
-          this._renderSetpoints();
-        });
-      });
-    }
-
-    _updateSaveButton() {
-      const saveBtn = this.querySelector("#btn-save");
-      if (!saveBtn) return;
-      const count = this._applyDays.size;
-      saveBtn.textContent = count === 1 ? "Save" : `Save to ${count} days`;
-    }
-
-    _updatePills() {
-      this.querySelectorAll("#apply-row .day-pill").forEach(pill => {
-        const day = pill.dataset.day;
-        const checked = this._applyDays.has(day);
-        pill.classList.toggle("active", checked);
-        const cb = pill.querySelector("input[type=checkbox]");
-        if (cb) cb.checked = checked;
-      });
-      this._updateSaveButton();
-    }
-
-    _renderApplyRow() {
-      const row = this.querySelector("#apply-row");
-      if (!row) return;
-      row.querySelectorAll(".day-pill").forEach(pill => {
-        const day = pill.dataset.day;
-        const checked = this._applyDays.has(day);
-        pill.classList.toggle("active", checked);
-        const cb = pill.querySelector("input[type=checkbox]");
-        if (cb) cb.checked = checked;
-      });
-      this._updateSaveButton();
+      this._renderSetpoints();
     }
 
     _bindEvents() {
       this.querySelectorAll(".tab").forEach(tab => {
         tab.addEventListener("click", (e) => {
-          const day = e.currentTarget.dataset.day;
-          if (day === this._selectedDay) return;
-          if (this._dirty && !confirm("Discard unsaved changes?")) return;
           this.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-          e.currentTarget.classList.add("active");
-          this._selectedDay = day;
-          this._applyDays = new Set([day]);
-          this._clearDirty();
+          e.target.classList.add("active");
+          this._selectedDay = e.target.getAttribute("data-day");
           this._renderSetpoints();
-          this._renderApplyRow();
-        });
-      });
-
-      this.querySelectorAll("#apply-row input[type=checkbox]").forEach(cb => {
-        cb.addEventListener("change", (e) => {
-          const day = e.target.dataset.day;
-          if (day === this._selectedDay) return;
-          if (e.target.checked) {
-            this._applyDays.add(day);
-          } else {
-            this._applyDays.delete(day);
-          }
-          this._updatePills();
         });
       });
 
       this.querySelector("#btn-add-setpoint").addEventListener("click", () => {
         const day = this._selectedDay;
-        if ((this._schedules[day] || []).length >= MAX_SETPOINTS) return;
-        this._schedules[day].push({ time: "12:00", temperature: 20.0 });
-        this._setDirty();
+        const limit = ["saturday", "sunday"].includes(day) ? 3 : 2;
+        if (this._schedules[day].length >= limit) {
+          this._showStatus(`Limit of ${limit} setpoints reached for this day.`, true);
+          return;
+        }
+
+        this._schedules[day].push({
+          time: "12:00",
+          temperature: 20.0
+        });
         this._renderSetpoints();
       });
 
-      this.querySelector("#btn-save").addEventListener("click", () => this._saveSchedule());
+      this.querySelector("#btn-save").addEventListener("click", () => {
+        this._saveSchedule();
+      });
+    }
 
-      this.querySelector("#btn-reset").addEventListener("click", () => {
-        const stateObj = this._hass?.states[this.config.entity];
-        if (!stateObj) return;
-        this._schedules = this._extractSchedules(stateObj);
-        this._clearDirty();
-        this._renderSetpoints();
-        this._showStatus("Reset to saved state.", false, true);
+    _renderSetpoints() {
+      const day = this._selectedDay;
+      const container = this.querySelector("#setpoints-container");
+      const setpoints = this._schedules[day];
+      const limit = ["saturday", "sunday"].includes(day) ? 3 : 2;
+
+      const btnAdd = this.querySelector("#btn-add-setpoint");
+      btnAdd.disabled = setpoints.length >= limit;
+
+      if (setpoints.length === 0) {
+        container.innerHTML = `<div style="text-align: center; color: var(--secondary-text-color); padding: 16px; font-size: 13px;">No setpoints set. Click add to create one.</div>`;
+        return;
+      }
+
+      container.innerHTML = setpoints.map((setpoint, index) => `
+        <div class="setpoint-row">
+          <div class="setpoint-inputs">
+            <div class="field-group">
+              <span class="field-label">Time</span>
+              <input type="time" class="setpoint-input time-input" data-index="${index}" value="${setpoint.time}">
+            </div>
+            <div class="field-group">
+              <span class="field-label">Temp (°C)</span>
+              <input type="number" class="setpoint-input temp-input" data-index="${index}" min="7.5" max="28.5" step="0.5" value="${setpoint.temperature}">
+            </div>
+          </div>
+          <button class="btn btn-danger btn-delete" data-index="${index}">Delete</button>
+        </div>
+      `).join("");
+
+      container.querySelectorAll(".time-input").forEach(input => {
+        input.addEventListener("change", (e) => {
+          const idx = e.target.getAttribute("data-index");
+          this._schedules[day][idx].time = e.target.value;
+        });
+      });
+
+      container.querySelectorAll(".temp-input").forEach(input => {
+        input.addEventListener("change", (e) => {
+          const idx = e.target.getAttribute("data-index");
+          this._schedules[day][idx].temperature = parseFloat(e.target.value);
+        });
+      });
+
+      container.querySelectorAll(".btn-delete").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          const idx = e.target.getAttribute("data-index");
+          this._schedules[day].splice(idx, 1);
+          this._renderSetpoints();
+        });
       });
     }
 
     async _saveSchedule() {
-      const days = Array.from(this._applyDays);
-      if (days.length === 0) {
-        this._showStatus("Select at least one day to save to.", true);
-        return;
-      }
+      const day = this._selectedDay;
+      const setpoints = this._schedules[day].map(s => {
+        let timeStr = s.time;
+        if (timeStr.length === 5) {
+          timeStr = `${timeStr}:00`;
+        }
+        return {
+          time: timeStr,
+          temperature: parseFloat(s.temperature)
+        };
+      });
 
-      const setpoints = this._schedules[this._selectedDay].map(s => ({
-        time: s.time.length === 5 ? `${s.time}:00` : s.time,
-        temperature: parseFloat(s.temperature),
-      }));
-
-      if (setpoints.length === 0) {
-        this._showStatus("Add at least one setpoint.", true);
-        return;
-      }
-
-      this._showStatus("Saving...");
-      const saveBtn = this.querySelector("#btn-save");
-      const resetBtn = this.querySelector("#btn-reset");
-      saveBtn.disabled = true;
-      resetBtn.disabled = true;
+      const statusText = this.querySelector("#status-text");
+      this._showStatus("Saving...", false);
 
       try {
         await this._hass.callService("comet_wifi", "set_schedule", {
           entity_id: this.config.entity,
-          days: days,
-          setpoints: setpoints,
+          day: day,
+          setpoints: setpoints
         });
-        this._clearDirty();
-        this._showStatus(`Saved to ${days.length === 1 ? this._dayLabel(days[0]) : days.length + " days"}!`, false, true);
-        this._applyDays = new Set([this._selectedDay]);
-        this._updatePills();
+        this._showStatus("Saved successfully!", false, true);
       } catch (err) {
         this._showStatus(`Error: ${err.message}`, true);
-      } finally {
-        saveBtn.disabled = false;
-        resetBtn.disabled = false;
       }
     }
 
     _showStatus(message, isError = false, isSuccess = false) {
-      const el = this.querySelector("#status-text");
-      if (!el) return;
-      el.textContent = message;
-      el.className = "status-message";
-      if (isError) el.classList.add("status-error");
-      if (isSuccess) el.classList.add("status-success");
-      el.style.display = "inline";
+      const statusText = this.querySelector("#status-text");
+      statusText.innerText = message;
+      statusText.className = "status-message";
+
+      if (isError) statusText.classList.add("status-error");
+      if (isSuccess) statusText.classList.add("status-success");
+
+      statusText.style.display = "inline";
       if (isSuccess || isError) {
-        setTimeout(() => { el.style.display = "none"; }, 4000);
+        setTimeout(() => {
+          statusText.style.display = "none";
+        }, 4000);
       }
     }
 
@@ -426,42 +436,14 @@ if (!customElements.get("comet-wifi-card")) {
 
   customElements.define("comet-wifi-card", CometWifiCard);
 
-  // HA uses a scoped CustomElementRegistry for the card picker.
-  // Patch the prototype so ALL registry instances (including
-  // captured references) see our element.
-  (function patchRegistry(CTOR) {
-    const TAG = "comet-wifi-card";
-    const proto = customElements?.constructor?.prototype;
-    if (proto && proto !== Object.prototype && typeof proto.get === "function") {
-      const _protoGet = proto.get.bind(proto);
-      proto.get = function(name) {
-        return _protoGet(name) || (name === TAG ? CTOR : null);
-      };
-    } else if (typeof customElements.get === "function") {
-      const _get = customElements.get.bind(customElements);
-      customElements.get = function(name) {
-        return _get(name) || (name === TAG ? CTOR : null);
-      };
-    }
-    if (typeof document.createElement === "function") {
-      const _createElement = document.createElement.bind(document);
-      document.createElement = function(name, opts) {
-        const el = _createElement(name, opts);
-        if (name === TAG && !(el instanceof CTOR)) {
-          Object.setPrototypeOf(el, CTOR.prototype);
-        }
-        return el;
-      };
-    }
-  })(CometWifiCard);
-
   window.customCards = window.customCards || [];
   try {
     if (!window.customCards.some(c => c.type === "comet-wifi-card")) {
       window.customCards.push({
         type: "comet-wifi-card",
         name: "Comet Wi-Fi Schedule Card",
-        description: "A custom card to manage Eurotronic Comet Wi-Fi weekly heating schedules.",
+        preview: true,
+        description: "A custom card to manage Eurotronic Comet Wi-Fi weekly heating schedules."
       });
     }
   } catch (e) {

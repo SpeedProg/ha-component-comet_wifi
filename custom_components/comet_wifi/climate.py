@@ -16,7 +16,6 @@ from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -103,7 +102,6 @@ class CometWifiClimate(ClimateEntity):
         self._raw_payloads: dict[str, str] = {}
         # Each day maps to a list of {time: "HH:MM", temperature: float}
         self._schedules: dict[str, list[dict[str, str | float]]] = {day: [] for day in DAYS_OF_WEEK}
-        self._holiday_entity_id: str | None = None
 
     @property
     def name(self) -> str:
@@ -162,18 +160,6 @@ class CometWifiClimate(ClimateEntity):
         attrs: dict[str, Any] = {"raw_payloads": self._raw_payloads}
         for day in DAYS_OF_WEEK:
             attrs[f"schedule_{day}"] = self._schedules[day]
-
-        # Lazy lookup: retry if holiday binary sensor entity not yet resolved
-        # (sibling entity may not be registered yet during concurrent setup)
-        if not self._holiday_entity_id:
-            registry = er.async_get(self.hass)
-            target_uid = f"{self._device_id}_{self._mac}_holiday"
-            entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, target_uid)
-            if entity_id:
-                self._holiday_entity_id = entity_id
-
-        if self._holiday_entity_id:
-            attrs["holiday_entity"] = self._holiday_entity_id
         return attrs
 
     async def async_added_to_hass(self) -> None:

@@ -44,14 +44,12 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
             "02/test_device/001122334455/S/A3",
             "#0020000000",
             qos=1,
-            retain=False,
         )
         mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             "#08000000",
             qos=1,
-            retain=False,
         )
 
         mock_publish.reset_mock()
@@ -63,14 +61,12 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
             "02/test_device/001122334455/S/A3",
             "#2000000000",
             qos=1,
-            retain=False,
         )
         mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             "#08000000",
             qos=1,
-            retain=False,
         )
 
 

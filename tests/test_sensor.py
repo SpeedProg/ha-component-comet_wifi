@@ -1,6 +1,5 @@
-"""Tests for the Eurotronic Comet Wi-Fi Sensor entities."""
+"""Tests for the Eurotronic Comet Wi-Fi Sensor and Binary Sensor entities."""
 
-from datetime import datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -9,21 +8,22 @@ from comet_wifi.sensor import (
     CometWifiAPSecurity,
     CometWifiBatterySensor,
     CometWifiDeviceClock,
+    CometWifiFaultSensor,
     CometWifiFirmwareName,
+    CometWifiHolidaySensor,
     CometWifiLocalIP,
-    CometWifiOperatingMode,
     CometWifiWifiMac,
 )
 from homeassistant.components.mqtt import ReceiveMessage
 
 
 @pytest.mark.asyncio
-async def test_operating_mode_sensor_states() -> None:
-    """Test CometWifiOperatingMode behavior across various operating modes."""
+async def test_fault_sensor_states() -> None:
+    """Test CometWifiFaultSensor behavior across various operating modes."""
     hass = MagicMock()
     entry = MagicMock()
 
-    sensor = CometWifiOperatingMode(
+    sensor = CometWifiFaultSensor(
         hass=hass,
         entry=entry,
         device_id="test_device",
@@ -96,7 +96,7 @@ async def test_operating_mode_sensor_states() -> None:
         subscribe_callback(msg_lock)
         assert sensor.native_value == "Keylock Active"
 
-    # Test Case 5: Unmapped code (Edge Case) — should be Unknown Value with raw mode code in attributes
+    # Test Case 5: Real Hardware Fault / Unmapped code (Edge Case)
     msg_fault = ReceiveMessage(
         topic="02/test_device/001122334455/V/BD",
         payload=b"#0099",
@@ -107,8 +107,7 @@ async def test_operating_mode_sensor_states() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_fault)
-        assert sensor.native_value == "Unknown Value"
-        assert sensor.extra_state_attributes["raw_mode_code"] == "0099"
+        assert sensor.native_value == "Hardware Fault (Mode Code 0099)"
 
 
 @pytest.mark.asyncio
@@ -218,7 +217,7 @@ async def test_device_clock_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg)
-        assert sensor.native_value == datetime(2026, 1, 1, 10, 30)
+        assert sensor.native_value == "2026-01-01 10:30"
 
     # Edge Case: Hour 22, Minute 45
     msg_edge = ReceiveMessage(
@@ -231,7 +230,7 @@ async def test_device_clock_sensor() -> None:
     )
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg_edge)
-        assert sensor.native_value == datetime(2026, 1, 1, 22, 45)
+        assert sensor.native_value == "2026-01-01 22:45"
 
 
 @pytest.mark.asyncio
@@ -262,6 +261,53 @@ async def test_local_ip_sensor() -> None:
     with patch.object(sensor, "async_write_ha_state"):
         subscribe_callback(msg)
         assert sensor.native_value == "192.0.2.15"
+
+
+@pytest.mark.asyncio
+async def test_holiday_sensor() -> None:
+    """Test CometWifiHolidaySensor behavior."""
+    hass = MagicMock()
+    entry = MagicMock()
+    sensor = CometWifiHolidaySensor(hass, entry, "test_device", "001122334455", "Test")
+
+    subscribe_callback: Any = None
+    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal subscribe_callback
+        subscribe_callback = callback_func
+        return MagicMock()
+
+    with patch("comet_wifi.sensor.mqtt.async_subscribe", side_effect=mock_subscribe):
+        await sensor.async_added_to_hass()
+
+    # Happy Path: Active holiday mode
+    msg_active = ReceiveMessage(
+        topic="02/test_device/001122334455/V/A7",
+        payload=b"#0C01061A001E061A15",  # Start: 12:00 01.06.26, End: 00:00 30.06.26, Temp: 10.5C
+        qos=0,
+        retain=False,
+        subscribed_topic="02/test_device/001122334455/V/A7",
+        timestamp=0.0,
+    )
+    with patch.object(sensor, "async_write_ha_state"):
+        subscribe_callback(msg_active)
+        assert sensor.is_on is True
+        assert sensor.extra_state_attributes["start_date"] == "2026-06-01 12:00"
+        assert sensor.extra_state_attributes["end_date"] == "2026-06-30 00:00"
+        assert sensor.extra_state_attributes["target_temperature"] == 10.5
+
+    # Happy Path: Cleared holiday mode (all Fs)
+    msg_cleared = ReceiveMessage(
+        topic="02/test_device/001122334455/V/A7",
+        payload=b"#FFFFFFFFFFFFFFFFFF",
+        qos=0,
+        retain=False,
+        subscribed_topic="02/test_device/001122334455/V/A7",
+        timestamp=0.0,
+    )
+    with patch.object(sensor, "async_write_ha_state"):
+        subscribe_callback(msg_cleared)
+        assert sensor.is_on is False
+        assert sensor.extra_state_attributes == {}
 
 
 @pytest.mark.asyncio
