@@ -11,8 +11,8 @@ set_schedule:
           domain: climate
     day:
       name: Day of week
-      description: The day of the week to set the schedule for.
-      required: true
+      description: The day of the week to set the schedule for. Use this for single-day updates, or use 'days' for multi-day groups.
+      required: false
       selector:
         select:
           options:
@@ -23,9 +23,15 @@ set_schedule:
             - friday
             - saturday
             - sunday
+    days:
+      name: Days of week
+      description: List of days to apply the same schedule to. Alternative to 'day' for multi-day group saves.
+      required: false
+      selector:
+        object:
     setpoints:
       name: Setpoints
-      description: 'List of setpoints. Mon-Fri supports up to 2 setpoints, Sat-Sun supports up to 3. E.g. [{"time": "06:00", "temperature": 21.5}]'
+      description: 'List of setpoints. Up to 9 per day. E.g. [{"time": "06:00", "temperature": 21.5}]'
       required: true
       selector:
         object:

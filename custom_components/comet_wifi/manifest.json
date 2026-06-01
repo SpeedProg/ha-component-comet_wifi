@@ -4,7 +4,7 @@
   "codeowners": [],
   "config_flow": true,
   "integration_type": "device",
-  "dependencies": ["mqtt"],
+  "dependencies": ["mqtt", "http", "frontend"],
   "mqtt": [
     "02/+/+/V/#"
   ],

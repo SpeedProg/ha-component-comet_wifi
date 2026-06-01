@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from datetime import timedelta
 from pathlib import Path  # stdlib — must precede third-party imports (PEP 8 / isort)
@@ -45,13 +44,11 @@ from .const import (
     TOPIC_FIRMWARE_VERSION,
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
+    VERSION,
 )
 from .helpers import async_publish_safe, decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
-
-_MANIFEST = Path(__file__).parent / "manifest.json"
-__VERSION__ = json.loads(_MANIFEST.read_text()).get("version", "1.0.0")
 
 # Guard set for COMM-TEST reflection: tracks (device_id, mac) pairs currently
 # being reflected to prevent echo loops when our own reflection arrives.
@@ -104,7 +101,8 @@ PLATFORMS = [
 SET_SCHEDULE_SCHEMA = vol.Schema(
     {
         vol.Required("entity_id"): cv.entity_id,
-        vol.Required("day"): vol.In(DAYS_OF_WEEK),  # DRY: reuse const list
+        vol.Optional("day"): vol.In(DAYS_OF_WEEK),  # DRY: reuse const list
+        vol.Optional("days"): vol.All(cv.ensure_list, [vol.In(DAYS_OF_WEEK)]),
         vol.Required("setpoints"): vol.All(
             cv.ensure_list,
             [
@@ -157,23 +155,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Eurotronic Comet Wi-Fi component."""
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN]["discovered_devices"] = set()
-
-    # Register static paths and inject Lovelace custom cards
-    www_path = Path(__file__).parent / "www"
-    card_files = ["comet-wifi-card.js", "comet-wifi-holiday-card.js"]
-
-    static_configs = [
-        StaticPathConfig(
-            url_path=f"/{DOMAIN}/{filename}",
-            path=str(www_path / filename),
-            cache_headers=True,
-        )
-        for filename in card_files
-    ]
-    await hass.http.async_register_static_paths(static_configs)
-
-    for filename in card_files:
-        add_extra_js_url(hass, f"/{DOMAIN}/{filename}?v={__VERSION__}")
 
     # Wildcard listener to auto-detect devices
     # Listen on discovery wildcard to parse Device ID and MAC address
@@ -255,6 +236,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             for mac in BROADCAST_TIME_MACS
         }
 
+    # Register static paths and inject Lovelace custom cards (one-shot)
+    if not hass.data.get(DOMAIN, {}).get("_cards_registered"):
+        hass.data[DOMAIN]["_cards_registered"] = True
+        www_path = Path(__file__).parent / "www"
+        card_files = ["comet-wifi-card.js", "comet-wifi-holiday-card.js"]
+
+        static_configs = [
+            StaticPathConfig(
+                url_path=f"/{DOMAIN}/{filename}",
+                path=str(www_path / filename),
+                cache_headers=True,
+            )
+            for filename in card_files
+        ]
+        await hass.http.async_register_static_paths(static_configs)
+
+        for filename in card_files:
+            add_extra_js_url(hass, f"/{DOMAIN}/{filename}?v={VERSION}")
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     device_id = entry.data["device_id"]
@@ -320,63 +320,62 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.info("COMM-TEST reflector subscribed to 02/+/+/S/XX")
 
     # Register services once
-    async def handle_set_schedule(call: ServiceCall):
-        """Set heating schedule for the device."""
-        entity_id = call.data["entity_id"]
-        day_name = call.data["day"].lower()
-        setpoints = call.data["setpoints"]
-
-        device_id, mac = _async_get_device_info(hass, entity_id)
-
-        # Resolve day index
-        day_index = DAYS_OF_WEEK.index(day_name)
-
-        # Enforce limit of setpoints per day
-        limit = MAX_SCHEDULE_SETPOINTS_PER_DAY
-        if len(setpoints) > limit:
-            raise vol.Invalid(f"{day_name.capitalize()} supports at most {limit} schedule setpoints")
-
-        # Encode setpoints — sort ascending by time first
+    def _encode_day_schedule(day_name: str, setpoints: list) -> str:
+        """Encode a single day's schedule into a hex payload string."""
+        day_index = DAYS_OF_WEEK.index(day_name.lower())
         sorted_setpoints = sorted(setpoints, key=lambda s: s["time"].hour * 60 + s["time"].minute)
-
         hex_payload = ""
         for s in sorted_setpoints:
             t = s["time"]
             temp = s["temperature"]
-
             total_minutes = t.hour * 60 + t.minute
-
-            # Validate 10-minute granularity: the device only supports :00/:10/:20/:30/:40/:50
             if total_minutes % SUB_SLOT_MINUTES != 0:
                 raise vol.Invalid(
                     f"Schedule time {t.strftime('%H:%M')} has unsupported minute value; "
                     f"must be a multiple of {SUB_SLOT_MINUTES} (i.e. :00, :10, :20, :30, :40, :50)"
                 )
-
             time_byte = (day_index * SLOTS_PER_DAY) + (total_minutes // SLOT_DURATION_MINUTES)
-
-            # Encode temperature: raw value in bits 5:0, sub-slot offset in bits 7:6.
-            # The 2-bit sub-slot field captures the 10-minute remainder within each
-            # 40-minute base slot, giving full 10-minute schedule resolution.
             sub_slot = (total_minutes % SLOT_DURATION_MINUTES) // SUB_SLOT_MINUTES
             temp_byte = (sub_slot << SUB_SLOT_SHIFT) | int(temp * 2.0)
-
             hex_payload += f"{time_byte:02X}{temp_byte:02X}"
+        return hex_payload
 
-        # Use the constant topic list
-        topic = make_topic(device_id, mac, NAMESPACE_SET, SCHEDULE_TOPICS[day_index])
-        full_payload = f"#{hex_payload}"
+    async def handle_set_schedule(call: ServiceCall):
+        """Set heating schedule for one or more days."""
+        entity_id = call.data["entity_id"]
+        setpoints = call.data["setpoints"]
 
-        _LOGGER.info("Publishing schedule to %s: %s", topic, full_payload)
-        await async_publish_safe(hass, topic, full_payload, qos=1, logger=_LOGGER, description="set_schedule command")
+        days = call.data.get("days")
+        if days is None:
+            day = call.data.get("day")
+            if day is None:
+                raise vol.Invalid("Provide either 'day' or 'days' parameter.")
+            days = [day]
 
-        # Trigger sync request for the updated schedule day
-        sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
-        schedule_mask = 0x00010000 << day_index
-        await async_publish_safe(
-            hass, sync_topic, f"#{schedule_mask:08X}", qos=1, logger=_LOGGER,
-            description="set_schedule sync",
-        )
+        if len(setpoints) > MAX_SCHEDULE_SETPOINTS_PER_DAY:
+            raise vol.Invalid(f"At most {MAX_SCHEDULE_SETPOINTS_PER_DAY} setpoints per day.")
+
+        device_id, mac = _async_get_device_info(hass, entity_id)
+
+        for day_name in days:
+            day_name = day_name.lower()
+            day_index = DAYS_OF_WEEK.index(day_name)
+            hex_payload = _encode_day_schedule(day_name, setpoints)
+
+            topic = make_topic(device_id, mac, NAMESPACE_SET, SCHEDULE_TOPICS[day_index])
+            full_payload = f"#{hex_payload}"
+            _LOGGER.info("Publishing schedule to %s: %s", topic, full_payload)
+            await async_publish_safe(
+                hass, topic, full_payload, qos=1, logger=_LOGGER,
+                description=f"set_schedule {day_name}",
+            )
+
+            sync_topic = make_topic(device_id, mac, NAMESPACE_SET, TOPIC_SYNC)
+            schedule_mask = 0x00010000 << day_index
+            await async_publish_safe(
+                hass, sync_topic, f"#{schedule_mask:08X}", qos=1, logger=_LOGGER,
+                description=f"set_schedule sync {day_name}",
+            )
 
     async def handle_force_refresh(call: ServiceCall):
         """Force a refresh of settings from the thermostat."""

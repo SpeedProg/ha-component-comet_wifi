@@ -89,23 +89,26 @@ if (!customElements.get("comet-wifi-holiday-card")) {
     }
 
     setConfig(config) {
-      if (!config.climate_entity) {
-        throw new Error("You must define a climate entity.");
-      }
-      if (!config.holiday_entity) {
-        throw new Error("You must define a holiday binary sensor entity.");
-      }
-      this.config = config;
+      this.config = config || {};
     }
 
     set hass(hass) {
       this._hass = hass;
+      if (this._form) {
+        this._form.hass = hass;
+      }
 
-      const holidayState = hass.states[this.config.holiday_entity];
-      const climateState = hass.states[this.config.climate_entity];
+      const climateEntity = this.config.climate_entity;
+      const holidayEntity = this.config.holiday_entity;
 
+      if (!climateEntity || !holidayEntity) {
+        this.innerHTML = `<ha-card style="padding: 16px; color: var(--secondary-text-color, #727272);">Configure this card in the visual editor — select a climate entity and a holiday binary sensor.</ha-card>`;
+        return;
+      }
+
+      const holidayState = hass.states[holidayEntity];
       if (!holidayState) {
-        this.innerHTML = `<ha-card style="color: var(--error-color, #db4437); padding: 16px;">Holiday entity <b>${this.config.holiday_entity}</b> not found</ha-card>`;
+        this.innerHTML = `<ha-card style="color: var(--error-color, #db4437); padding: 16px;">Holiday entity <b>${holidayEntity}</b> not found</ha-card>`;
         return;
       }
 
