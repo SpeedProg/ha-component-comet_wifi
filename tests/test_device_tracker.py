@@ -140,7 +140,7 @@ async def test_device_tracker_check_offline_timed_out() -> None:
 async def test_device_tracker_register_callbacks() -> None:
     """Test that async_added_to_hass registers callbacks and removal cleans them up."""
     hass = MagicMock()
-    hass.data = {}
+    hass.data = {DOMAIN: {}}
 
     entry = MagicMock()
 

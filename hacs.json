@@ -1,0 +1,7 @@
+{
+  "name": "Eurotronic Comet Wi-Fi",
+  "render_readme": true,
+  "country": ["DE"],
+  "homeassistant": "2024.1.0",
+  "persistent_directory": "www"
+}

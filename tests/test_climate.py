@@ -123,36 +123,38 @@ async def test_schedule_decoding_weekdays() -> None:
     )
     climate.hass = hass
 
-    with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
-        await climate.async_added_to_hass()
-        wildcard_callback = [
-            c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/test_device/001122334455/+/#"
-        ][0]
+    with patch("homeassistant.helpers.entity_registry.async_get") as mock_er_get:
+        mock_er_get.return_value.async_get_entity_id.return_value = None
+        with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
+            await climate.async_added_to_hass()
+            wildcard_callback = [
+                c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/test_device/001122334455/+/#"
+            ][0]
 
-        # Monday payload: #07A41838
-        # Setpoint 1: 05:00 (aligns to 04:40) 18.0C (sub-slot 2, A4 & 0x3F = 36 -> 18.0)
-        # Setpoint 2: 16:00 (aligns to 16:00) 28.0C (sub-slot 0, 38 & 0x3F = 56 -> 28.0)
-        msg = ReceiveMessage(
-            topic="02/test_device/001122334455/V/A8",
-            payload=b"#07A41838",
-            qos=0,
-            retain=False,
-            subscribed_topic="02/test_device/001122334455/+/#",
-            timestamp=0.0,
-        )
-        with patch.object(climate, "async_write_ha_state"):
-            wildcard_callback(msg)
+            # Monday payload: #07A41838
+            # Setpoint 1: 05:00 (aligns to 04:40) 18.0C (sub-slot 2, A4 & 0x3F = 36 -> 18.0)
+            # Setpoint 2: 16:00 (aligns to 16:00) 28.0C (sub-slot 0, 38 & 0x3F = 56 -> 28.0)
+            msg = ReceiveMessage(
+                topic="02/test_device/001122334455/V/A8",
+                payload=b"#07A41838",
+                qos=0,
+                retain=False,
+                subscribed_topic="02/test_device/001122334455/+/#",
+                timestamp=0.0,
+            )
+            with patch.object(climate, "async_write_ha_state"):
+                wildcard_callback(msg)
 
-        # Monday payload: #07A41838
-        # Slot 07: day=Mon(0), interval=7, base=7*40=280min=04:40
-        #   temp A4 -> sub_slot=(A4>>6)&3=2, offset=2*10=20min, time=04:40+0:20=05:00, temp=(A4&3F)=36/2=18.0C
-        # Slot 18: day=Mon(0), interval=24, base=24*40=960min=16:00
-        #   temp 38 -> sub_slot=(38>>6)&3=0, offset=0, time=16:00, temp=(38&3F)=56/2=28.0C
-        schedules = climate.extra_state_attributes
-        monday_schedule = schedules["schedule_monday"]
-        assert len(monday_schedule) == 2
-        assert monday_schedule[0] == {"time": "05:00", "temperature": 18.0}
-        assert monday_schedule[1] == {"time": "16:00", "temperature": 28.0}
+            # Monday payload: #07A41838
+            # Slot 07: day=Mon(0), interval=7, base=7*40=280min=04:40
+            #   temp A4 -> sub_slot=(A4>>6)&3=2, offset=2*10=20min, time=04:40+0:20=05:00, temp=(A4&3F)=36/2=18.0C
+            # Slot 18: day=Mon(0), interval=24, base=24*40=960min=16:00
+            #   temp 38 -> sub_slot=(38>>6)&3=0, offset=0, time=16:00, temp=(38&3F)=56/2=28.0C
+            schedules = climate.extra_state_attributes
+            monday_schedule = schedules["schedule_monday"]
+            assert len(monday_schedule) == 2
+            assert monday_schedule[0] == {"time": "05:00", "temperature": 18.0}
+            assert monday_schedule[1] == {"time": "16:00", "temperature": 28.0}
 
 
 @pytest.mark.asyncio
@@ -170,39 +172,41 @@ async def test_schedule_decoding_weekends() -> None:
     )
     climate.hass = hass
 
-    with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
-        await climate.async_added_to_hass()
-        wildcard_callback = [
-            c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/test_device/001122334455/+/#"
-        ][0]
+    with patch("homeassistant.helpers.entity_registry.async_get") as mock_er_get:
+        mock_er_get.return_value.async_get_entity_id.return_value = None
+        with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
+            await climate.async_added_to_hass()
+            wildcard_callback = [
+                c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/test_device/001122334455/+/#"
+            ][0]
 
-        msg = ReceiveMessage(
-            topic="02/test_device/001122334455/V/AD",
-            payload=b"#BA15CA69D51ED7B9",
-            qos=0,
-            retain=False,
-            subscribed_topic="02/test_device/001122334455/+/#",
-            timestamp=0.0,
-        )
-        with patch.object(climate, "async_write_ha_state"):
-            wildcard_callback(msg)
+            msg = ReceiveMessage(
+                topic="02/test_device/001122334455/V/AD",
+                payload=b"#BA15CA69D51ED7B9",
+                qos=0,
+                retain=False,
+                subscribed_topic="02/test_device/001122334455/+/#",
+                timestamp=0.0,
+            )
+            with patch.object(climate, "async_write_ha_state"):
+                wildcard_callback(msg)
 
-        # Saturday payload: #BA15CA69D51ED7B9
-        # BA15: slot=0xBA=186, day=Sat(5), interval=186-180=6, base=240min=04:00
-        #   temp 15 -> sub_slot=0, time=04:00, temp=0x15&3F=21/2=10.5C
-        # CA69: slot=0xCA=202, interval=22, base=880min=14:40
-        #   temp 69 -> sub_slot=(69>>6)&3=1, offset=10min, time=14:50, temp=0x29=41/2=20.5C
-        # D51E: slot=0xD5=213, interval=33, base=1320min=22:00
-        #   temp 1E -> sub_slot=0, time=22:00, temp=0x1E=30/2=15.0C
-        # D7B9: slot=0xD7=215, interval=35, base=1400min=23:20
-        #   temp B9 -> sub_slot=(B9>>6)&3=2, offset=20min, time=23:40, temp=0x39=57/2=28.5C
-        schedules = climate.extra_state_attributes
-        saturday_schedule = schedules["schedule_saturday"]
-        assert len(saturday_schedule) == 4
-        assert saturday_schedule[0] == {"time": "04:00", "temperature": 10.5}
-        assert saturday_schedule[1] == {"time": "14:50", "temperature": 20.5}
-        assert saturday_schedule[2] == {"time": "22:00", "temperature": 15.0}
-        assert saturday_schedule[3] == {"time": "23:40", "temperature": 28.5}
+            # Saturday payload: #BA15CA69D51ED7B9
+            # BA15: slot=0xBA=186, day=Sat(5), interval=186-180=6, base=240min=04:00
+            #   temp 15 -> sub_slot=0, time=04:00, temp=0x15&3F=21/2=10.5C
+            # CA69: slot=0xCA=202, interval=22, base=880min=14:40
+            #   temp 69 -> sub_slot=(69>>6)&3=1, offset=10min, time=14:50, temp=0x29=41/2=20.5C
+            # D51E: slot=0xD5=213, interval=33, base=1320min=22:00
+            #   temp 1E -> sub_slot=0, time=22:00, temp=0x1E=30/2=15.0C
+            # D7B9: slot=0xD7=215, interval=35, base=1400min=23:20
+            #   temp B9 -> sub_slot=(B9>>6)&3=2, offset=20min, time=23:40, temp=0x39=57/2=28.5C
+            schedules = climate.extra_state_attributes
+            saturday_schedule = schedules["schedule_saturday"]
+            assert len(saturday_schedule) == 4
+            assert saturday_schedule[0] == {"time": "04:00", "temperature": 10.5}
+            assert saturday_schedule[1] == {"time": "14:50", "temperature": 20.5}
+            assert saturday_schedule[2] == {"time": "22:00", "temperature": 15.0}
+            assert saturday_schedule[3] == {"time": "23:40", "temperature": 28.5}
 
 
 @pytest.mark.asyncio
