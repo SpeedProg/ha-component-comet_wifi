@@ -21,8 +21,6 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       this._hass = hass;
       if (this._form) {
         this._form.hass = hass;
-      } else {
-        this.render();
       }
     }
 
@@ -36,39 +34,15 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       this._form.schema = EDITOR_SCHEMA;
 
       this._form.addEventListener("value-changed", (ev) => {
-        const config = { ...this._config, ...ev.detail.value };
         const event = new CustomEvent("config-changed", {
-          detail: { config },
+          detail: { config: ev.detail.value },
           bubbles: true,
           composed: true,
         });
         this.dispatchEvent(event);
-        this._validate(config);
       });
 
       this.appendChild(this._form);
-
-      this._validationMsg = document.createElement("div");
-      this._validationMsg.style.cssText = "color: var(--error-color, #db4437); font-size: 12px; margin-top: 8px;";
-      this.appendChild(this._validationMsg);
-
-      this._validate(this._config);
-    }
-
-    _validate(config) {
-      if (!config) {
-        this._validationMsg.style.display = "none";
-        return;
-      }
-      const missing = [];
-      if (!config.climate_entity) missing.push("climate entity");
-      if (!config.holiday_entity) missing.push("holiday binary sensor");
-      if (missing.length > 0) {
-        this._validationMsg.textContent = "Required: " + missing.join(", ") + ".";
-        this._validationMsg.style.display = "block";
-      } else {
-        this._validationMsg.style.display = "none";
-      }
     }
   }
 
@@ -91,23 +65,23 @@ if (!customElements.get("comet-wifi-holiday-card")) {
     }
 
     setConfig(config) {
-      this.config = config || {};
+      if (!config.climate_entity) {
+        throw new Error("You must define a climate entity.");
+      }
+      if (!config.holiday_entity) {
+        throw new Error("You must define a holiday binary sensor entity.");
+      }
+      this.config = config;
     }
 
     set hass(hass) {
       this._hass = hass;
 
-      const climateEntity = this.config.climate_entity;
-      const holidayEntity = this.config.holiday_entity;
+      const holidayState = hass.states[this.config.holiday_entity];
+      const climateState = hass.states[this.config.climate_entity];
 
-      if (!climateEntity || !holidayEntity) {
-        this.innerHTML = `<ha-card style="padding: 16px; color: var(--secondary-text-color, #727272);">Configure this card in the visual editor — select a climate entity and a holiday binary sensor.</ha-card>`;
-        return;
-      }
-
-      const holidayState = hass.states[holidayEntity];
       if (!holidayState) {
-        this.innerHTML = `<ha-card style="color: var(--error-color, #db4437); padding: 16px;">Holiday entity <b>${holidayEntity}</b> not found</ha-card>`;
+        this.innerHTML = `<ha-card style="color: var(--error-color, #db4437); padding: 16px;">Holiday entity <b>${this.config.holiday_entity}</b> not found</ha-card>`;
         return;
       }
 
@@ -431,15 +405,10 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
 
   window.customCards = window.customCards || [];
-  try {
-    if (!window.customCards.some(c => c.type === "comet-wifi-holiday-card")) {
-      window.customCards.push({
-        type: "comet-wifi-holiday-card",
-        name: "Comet Wi-Fi Holiday Mode",
-        description: "Manage holiday mode for your Eurotronic Comet Wi-Fi thermostat.",
-      });
-    }
-  } catch (e) {
-    console.error("Failed to register comet-wifi-holiday-card in customCards:", e);
-  }
+  window.customCards.push({
+    type: "comet-wifi-holiday-card",
+    name: "Comet Wi-Fi Holiday Mode",
+    preview: true,
+    description: "Manage holiday mode for your Eurotronic Comet Wi-Fi thermostat.",
+  });
 }
