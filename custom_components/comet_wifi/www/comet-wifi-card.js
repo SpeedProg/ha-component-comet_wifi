@@ -426,13 +426,41 @@ if (!customElements.get("comet-wifi-card")) {
 
   customElements.define("comet-wifi-card", CometWifiCard);
 
+  // HA uses a scoped CustomElementRegistry for the card picker.
+  // Patch the prototype so ALL registry instances (including
+  // captured references) see our element.
+  (function patchRegistry(CTOR) {
+    const TAG = "comet-wifi-card";
+    const proto = customElements?.constructor?.prototype;
+    if (proto && proto !== Object.prototype && typeof proto.get === "function") {
+      const _protoGet = proto.get.bind(proto);
+      proto.get = function(name) {
+        return _protoGet(name) || (name === TAG ? CTOR : null);
+      };
+    } else if (typeof customElements.get === "function") {
+      const _get = customElements.get.bind(customElements);
+      customElements.get = function(name) {
+        return _get(name) || (name === TAG ? CTOR : null);
+      };
+    }
+    if (typeof document.createElement === "function") {
+      const _createElement = document.createElement.bind(document);
+      document.createElement = function(name, opts) {
+        const el = _createElement(name, opts);
+        if (name === TAG && !(el instanceof CTOR)) {
+          Object.setPrototypeOf(el, CTOR.prototype);
+        }
+        return el;
+      };
+    }
+  })(CometWifiCard);
+
   window.customCards = window.customCards || [];
   try {
     if (!window.customCards.some(c => c.type === "comet-wifi-card")) {
       window.customCards.push({
         type: "comet-wifi-card",
         name: "Comet Wi-Fi Schedule Card",
-        preview: true,
         description: "A custom card to manage Eurotronic Comet Wi-Fi weekly heating schedules.",
       });
     }
