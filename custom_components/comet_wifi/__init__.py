@@ -44,7 +44,6 @@ from .const import (
     TOPIC_FIRMWARE_VERSION,
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
-    VERSION,
 )
 from .helpers import async_publish_safe, decode_payload, make_topic
 
@@ -253,7 +252,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ]
         )
 
-        add_extra_js_url(hass, f"/{DOMAIN}/{bundle_file}?v={VERSION}")
+        add_extra_js_url(hass, f"/{DOMAIN}/{bundle_file}?v=1.0.0")
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
