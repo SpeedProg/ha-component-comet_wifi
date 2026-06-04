@@ -18,7 +18,7 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
 
     # Setup the tracker_callbacks dictionary in hass.data
     tracker_callback_mock = MagicMock()
-    unique_id = "test_device_001122334455"
+    unique_id = "001122334455"
     hass.data = {
         DOMAIN: {
             "tracker_callbacks": {
@@ -30,7 +30,7 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
     # Instantiate CometWifiClimate
     climate = CometWifiClimate(
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -44,7 +44,7 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
         wildcard_callback = None
         for call in mock_subscribe.call_args_list:
             topic = call[0][1]
-            if topic == "02/test_device/001122334455/+/#":
+            if topic == "02/+/001122334455/+/#":
                 wildcard_callback = call[0][2]
                 break
 
@@ -56,7 +56,7 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
             payload=b"#2C",
             qos=0,
             retain=False,
-            subscribed_topic="02/test_device/001122334455/+/#",
+            subscribed_topic="02/+/001122334455/+/#",
             timestamp=0.0,
         )
         with patch.object(climate, "async_write_ha_state") as mock_write_state:
@@ -76,7 +76,7 @@ async def test_device_tracker_callback_not_registered() -> None:
 
     climate = CometWifiClimate(
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -88,7 +88,7 @@ async def test_device_tracker_callback_not_registered() -> None:
         wildcard_callback = None
         for call in mock_subscribe.call_args_list:
             topic = call[0][1]
-            if topic == "02/test_device/001122334455/+/#":
+            if topic == "02/+/001122334455/+/#":
                 wildcard_callback = call[0][2]
                 break
 
@@ -100,7 +100,7 @@ async def test_device_tracker_callback_not_registered() -> None:
             payload=b"#2C",
             qos=0,
             retain=False,
-            subscribed_topic="02/test_device/001122334455/+/#",
+            subscribed_topic="02/+/001122334455/+/#",
             timestamp=0.0,
         )
         with patch.object(climate, "async_write_ha_state") as mock_write_state:
@@ -117,7 +117,7 @@ async def test_schedule_decoding_weekdays() -> None:
 
     climate = CometWifiClimate(
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -128,7 +128,7 @@ async def test_schedule_decoding_weekdays() -> None:
         with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
             await climate.async_added_to_hass()
             wildcard_callback = [
-                c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/test_device/001122334455/+/#"
+                c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/+/001122334455/+/#"
             ][0]
 
             # Monday payload: #07A41838
@@ -139,7 +139,7 @@ async def test_schedule_decoding_weekdays() -> None:
                 payload=b"#07A41838",
                 qos=0,
                 retain=False,
-                subscribed_topic="02/test_device/001122334455/+/#",
+                subscribed_topic="02/+/001122334455/+/#",
                 timestamp=0.0,
             )
             with patch.object(climate, "async_write_ha_state"):
@@ -166,7 +166,7 @@ async def test_schedule_decoding_weekends() -> None:
 
     climate = CometWifiClimate(
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -177,7 +177,7 @@ async def test_schedule_decoding_weekends() -> None:
         with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
             await climate.async_added_to_hass()
             wildcard_callback = [
-                c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/test_device/001122334455/+/#"
+                c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/+/001122334455/+/#"
             ][0]
 
             msg = ReceiveMessage(
@@ -185,7 +185,7 @@ async def test_schedule_decoding_weekends() -> None:
                 payload=b"#BA15CA69D51ED7B9",
                 qos=0,
                 retain=False,
-                subscribed_topic="02/test_device/001122334455/+/#",
+                subscribed_topic="02/+/001122334455/+/#",
                 timestamp=0.0,
             )
             with patch.object(climate, "async_write_ha_state"):
@@ -218,7 +218,7 @@ async def test_time_sync_broadcast_utc() -> None:
     hass.http.async_register_static_paths = AsyncMock()
 
     entry = MagicMock()
-    entry.data = {"device_id": "test_device", "mac_address": "001122334455"}
+    entry.data = {"mqtt_username": "test_device", "mac_address": "001122334455"}
     entry.options = {"time_sync_mode": "utc"}
     hass.config_entries.async_entries = MagicMock(return_value=[entry])
 
@@ -260,7 +260,7 @@ async def test_time_sync_broadcast_utc_12() -> None:
     hass.http.async_register_static_paths = AsyncMock()
 
     entry = MagicMock()
-    entry.data = {"device_id": "test_device", "mac_address": "001122334455"}
+    entry.data = {"mqtt_username": "test_device", "mac_address": "001122334455"}
     entry.options = {"time_sync_mode": "utc-12"}
     hass.config_entries.async_entries = MagicMock(return_value=[entry])
 

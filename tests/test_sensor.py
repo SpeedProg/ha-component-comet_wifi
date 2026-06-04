@@ -26,7 +26,7 @@ async def test_operating_mode_sensor_states() -> None:
     sensor = CometWifiOperatingMode(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -49,7 +49,7 @@ async def test_operating_mode_sensor_states() -> None:
         payload=b"#0000",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/BD",
+        subscribed_topic="02/+/001122334455/V/BD",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state") as mock_write_state:
@@ -63,7 +63,7 @@ async def test_operating_mode_sensor_states() -> None:
         payload=b"#0006",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/BD",
+        subscribed_topic="02/+/001122334455/V/BD",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -76,7 +76,7 @@ async def test_operating_mode_sensor_states() -> None:
         payload=b"#0007",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/BD",
+        subscribed_topic="02/+/001122334455/V/BD",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -89,7 +89,7 @@ async def test_operating_mode_sensor_states() -> None:
         payload=b"#0040",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/BD",
+        subscribed_topic="02/+/001122334455/V/BD",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -102,7 +102,7 @@ async def test_operating_mode_sensor_states() -> None:
         payload=b"#0099",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/BD",
+        subscribed_topic="02/+/001122334455/V/BD",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -120,7 +120,7 @@ async def test_battery_sensor() -> None:
     sensor = CometWifiBatterySensor(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -143,7 +143,7 @@ async def test_battery_sensor() -> None:
         payload=b"#1E",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A6",
+        subscribed_topic="02/+/001122334455/V/A6",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state") as mock_write_state:
@@ -157,7 +157,7 @@ async def test_battery_sensor() -> None:
         payload=b"#19",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A6",
+        subscribed_topic="02/+/001122334455/V/A6",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -170,7 +170,7 @@ async def test_battery_sensor() -> None:
         payload=b"#6E",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A6",
+        subscribed_topic="02/+/001122334455/V/A6",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -183,7 +183,7 @@ async def test_battery_sensor() -> None:
         payload=b"#14",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A6",
+        subscribed_topic="02/+/001122334455/V/A6",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -213,7 +213,7 @@ async def test_device_clock_sensor() -> None:
         payload=b"#1E0A01011A",  # Minute: 30 (0x1E), Hour: 10 (0x0A), Day: 1, Month: 1, Year: 2026
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A4",
+        subscribed_topic="02/+/001122334455/V/A4",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -226,7 +226,7 @@ async def test_device_clock_sensor() -> None:
         payload=b"#2D1601011A",  # Minute: 45 (0x2D), Hour: 22 (0x16), Day: 1, Month: 1, Year: 2026
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A4",
+        subscribed_topic="02/+/001122334455/V/A4",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -256,7 +256,7 @@ async def test_local_ip_sensor() -> None:
         payload=b"#10C000020F0142190101",  # 192.0.2.15
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/B6",
+        subscribed_topic="02/+/001122334455/V/B6",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -286,7 +286,7 @@ async def test_firmware_name_sensor() -> None:
         payload=b"#436F6D65742057696669205665722E20362E31",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/B1",
+        subscribed_topic="02/+/001122334455/V/B1",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -316,7 +316,7 @@ async def test_wifi_mac_sensor() -> None:
         payload=b"#00:11:22:33:44:55",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/BA",
+        subscribed_topic="02/+/001122334455/V/BA",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -346,7 +346,7 @@ async def test_ap_security_sensor() -> None:
         payload=b"#5B575041322D50534B2D43434D505D5B4553535D",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/BF",
+        subscribed_topic="02/+/001122334455/V/BF",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):

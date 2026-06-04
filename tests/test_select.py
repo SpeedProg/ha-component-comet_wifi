@@ -17,7 +17,7 @@ async def test_window_sensitivity_attributes() -> None:
     sens = CometWifiWindowSensitivity(hass, entry, "test_device", "001122334455", "Test Thermostat")
 
     assert sens.name == "Window Sensitivity"
-    assert sens.unique_id == "test_device_001122334455_window_sensitivity"
+    assert sens.unique_id == "001122334455_window_sensitivity"
     assert sens.options == ["Very Sensitive", "Middle", "Insensitive", "Off"]
 
 
@@ -80,7 +80,7 @@ async def test_window_sensitivity_subscription_callback() -> None:
         payload=b"#0C2D",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/+/A5",
+        subscribed_topic="02/+/001122334455/+/A5",
         timestamp=0.0,
     )
     with patch.object(sens, "async_write_ha_state"):

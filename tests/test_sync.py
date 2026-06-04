@@ -27,7 +27,7 @@ async def test_climate_target_temp_sync() -> None:
 
     climate = CometWifiClimate(
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -63,7 +63,7 @@ async def test_climate_preset_mode_sync() -> None:
 
     climate = CometWifiClimate(
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -98,7 +98,7 @@ async def test_temp_offset_sync() -> None:
     offset = CometWifiTempOffset(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -132,7 +132,7 @@ async def test_window_duration_sync() -> None:
     duration = CometWifiWindowDuration(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -167,7 +167,7 @@ async def test_window_sensitivity_sync() -> None:
     sensitivity = CometWifiWindowSensitivity(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
     )
@@ -202,7 +202,7 @@ async def test_switch_toggle_sync() -> None:
     switch = CometWifiSwitch(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
         entity_name="Child Lock",
@@ -247,7 +247,7 @@ async def test_startup_and_force_refresh_sync() -> None:
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test_entry"
     entry.data = {
-        "device_id": "test_device",
+        "mqtt_username": "test_device",
         "mac_address": "001122334455",
         "name": "Test Thermostat",
     }
@@ -310,7 +310,7 @@ async def test_comm_test_boot_sync() -> None:
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test_entry"
     entry.data = {
-        "device_id": "test_device",
+        "mqtt_username": "test_device",
         "mac_address": "001122334455",
         "name": "Test Thermostat",
     }
@@ -379,7 +379,7 @@ async def test_set_schedule_sync() -> None:
     entry = MagicMock(spec=ConfigEntry)
     entry.entry_id = "test_entry"
     entry.data = {
-        "device_id": "test_device",
+        "mqtt_username": "test_device",
         "mac_address": "001122334455",
         "name": "Test Thermostat",
     }

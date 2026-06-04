@@ -16,7 +16,7 @@ async def test_clear_schedule_button_name_and_id() -> None:
     button = CometWifiClearScheduleButton(hass, entry, "test_device", "001122334455", "Test Thermostat")
 
     assert button.name == "Clear Heating Schedules"
-    assert button.unique_id == "test_device_001122334455_clear_schedule"
+    assert button.unique_id == "001122334455_clear_schedule"
     assert button.icon == "mdi:calendar-remove"
 
 

@@ -17,7 +17,7 @@ async def test_temp_offset_attributes() -> None:
     offset = CometWifiTempOffset(hass, entry, "test_device", "001122334455", "Test Thermostat")
 
     assert offset.name == "Temperature Offset"
-    assert offset.unique_id == "test_device_001122334455_temp_offset"
+    assert offset.unique_id == "001122334455_temp_offset"
     assert offset.native_min_value == -5.0
     assert offset.native_max_value == 5.0
     assert offset.native_step == 0.5
@@ -84,7 +84,7 @@ async def test_temp_offset_subscription_callback() -> None:
         payload=b"#03",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/+/A2",
+        subscribed_topic="02/+/001122334455/+/A2",
         timestamp=0.0,
     )
     with patch.object(offset, "async_write_ha_state"):
@@ -97,7 +97,7 @@ async def test_temp_offset_subscription_callback() -> None:
         payload=b"#F6",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/+/A2",
+        subscribed_topic="02/+/001122334455/+/A2",
         timestamp=0.0,
     )
     with patch.object(offset, "async_write_ha_state"):
@@ -114,7 +114,7 @@ async def test_window_duration_attributes() -> None:
     duration = CometWifiWindowDuration(hass, entry, "test_device", "001122334455", "Test Thermostat")
 
     assert duration.name == "Window Open Duration"
-    assert duration.unique_id == "test_device_001122334455_window_duration"
+    assert duration.unique_id == "001122334455_window_duration"
     assert duration.native_min_value == 10.0
     assert duration.native_max_value == 60.0
     assert duration.native_step == 1.0
@@ -164,7 +164,7 @@ async def test_window_duration_subscription_callback() -> None:
         payload=b"#0C1E",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/+/A5",
+        subscribed_topic="02/+/001122334455/+/A5",
         timestamp=0.0,
     )
     with patch.object(duration, "async_write_ha_state"):

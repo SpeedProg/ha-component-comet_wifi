@@ -18,7 +18,7 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
     switch = CometWifiSwitch(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
         entity_name="Heating Schedule",
@@ -30,7 +30,7 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
     )
 
     assert switch.name == "Heating Schedule"
-    assert switch.unique_id == "test_device_001122334455_schedule"
+    assert switch.unique_id == "001122334455_schedule"
     assert switch.is_on is None
 
     # Mock mqtt.async_publish
@@ -83,7 +83,7 @@ async def test_heating_schedule_switch_state_updates() -> None:
     switch = CometWifiSwitch(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
         entity_name="Heating Schedule",
@@ -116,7 +116,7 @@ async def test_heating_schedule_switch_state_updates() -> None:
         payload=b"#2182",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A3",
+        subscribed_topic="02/+/001122334455/V/A3",
         timestamp=0.0,
     )
 
@@ -132,7 +132,7 @@ async def test_heating_schedule_switch_state_updates() -> None:
         payload=b"#0182",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A3",
+        subscribed_topic="02/+/001122334455/V/A3",
         timestamp=0.0,
     )
 
@@ -151,7 +151,7 @@ async def test_switch_optimistic_update() -> None:
     switch = CometWifiSwitch(
         hass=hass,
         entry=entry,
-        device_id="test_device",
+        mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
         entity_name="Child Lock",

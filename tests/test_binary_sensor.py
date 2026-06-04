@@ -30,7 +30,7 @@ async def test_holiday_sensor() -> None:
         payload=b"#0C01061A001E061A15",  # Start: 12:00 01.06.26, End: 00:00 30.06.26, Temp: 10.5C
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A7",
+        subscribed_topic="02/+/001122334455/V/A7",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):
@@ -46,7 +46,7 @@ async def test_holiday_sensor() -> None:
         payload=b"#FFFFFFFFFFFFFFFFFF",
         qos=0,
         retain=False,
-        subscribed_topic="02/test_device/001122334455/V/A7",
+        subscribed_topic="02/+/001122334455/V/A7",
         timestamp=0.0,
     )
     with patch.object(sensor, "async_write_ha_state"):

@@ -18,7 +18,7 @@ async def test_device_tracker_attributes() -> None:
     tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
 
     assert tracker.name == "Connectivity"
-    assert tracker.unique_id == "test_device_001122334455_tracker"
+    assert tracker.unique_id == "001122334455_tracker"
     assert tracker.source_type == SourceType.ROUTER
     assert tracker.is_connected is False
     assert tracker.location_name == "not_home"
@@ -158,12 +158,12 @@ async def test_device_tracker_register_callbacks() -> None:
         await tracker.async_added_to_hass()
 
     # Verify callbacks registered
-    assert hass.data[DOMAIN]["tracker_callbacks"]["test_device_001122334455"] == tracker._update_last_seen
-    assert hass.data[DOMAIN]["tracker_offline_callbacks"]["test_device_001122334455"] == tracker._mark_offline
+    assert hass.data[DOMAIN]["tracker_callbacks"]["001122334455"] == tracker._update_last_seen
+    assert hass.data[DOMAIN]["tracker_offline_callbacks"]["001122334455"] == tracker._mark_offline
 
     # Verify removal callbacks clean up
     assert len(removed_callbacks) == 2  # _remove_tracker_callback + async_track_time_interval cleanup
     # Run the tracker callback removal
     removed_callbacks[0]()
-    assert "test_device_001122334455" not in hass.data[DOMAIN]["tracker_callbacks"]
-    assert "test_device_001122334455" not in hass.data[DOMAIN]["tracker_offline_callbacks"]
+    assert "001122334455" not in hass.data[DOMAIN]["tracker_callbacks"]
+    assert "001122334455" not in hass.data[DOMAIN]["tracker_offline_callbacks"]
