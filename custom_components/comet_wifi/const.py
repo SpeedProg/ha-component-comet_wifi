@@ -76,7 +76,7 @@ SYNC_MASK_BA = 0x00000004  # Wi-Fi MAC Address
 SYNC_MASK_BB = 0x00000008  # Unknown — always #00 in all observations
 SYNC_MASK_BC = 0x00000010  # Unknown — always #FF in all observations
 SYNC_MASK_BD = 0x00000020  # Operating Mode
-SYNC_MASK_BE = 0x00000040  # Unknown — observed #FF64, #FF61, #FF62, #FF63
+SYNC_MASK_BE = 0x00000040  # Unknown — observed #FF6400, #FF6100, #FF6200, #FF6300
 SYNC_MASK_BF = 0x00000080  # Wi-Fi AP Security capabilities
 
 # Calculated/combined bitmasks as integers

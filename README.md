@@ -31,6 +31,20 @@ Use a local DNS server (AdGuard Home, Pi-hole, OPNsense, etc.) to resolve the fo
 ### NTP Redirect (Boot-Time Clock Sync)
 On boot, the thermostat attempts to set its clock via NTP to `time.windows.com` on **UDP Port 123**. If your thermostats are isolated from the internet, configure your router to hijack NTP requests for `time.windows.com` and redirect them to a local NTP server (e.g., your Home Assistant host or router gateway).
 
+### MQTT Topic Structure
+
+The integration communicates with devices using topics in the format:
+
+```
+02/{mqtt_username}/{mac}/{namespace}/{suffix}
+```
+
+- **`mqtt_username`** — The 8-character hex MQTT username (e.g. `ABCD1234`). This is a credential that may change if the device is re-provisioned.
+- **`mac`** — The device's MAC address. This is the stable unique identifier for each device.
+- **`namespace`** — `V` for telemetry (device → broker), `S` for commands (broker → device).
+- **`suffix`** — The register identifier (e.g. `A0` for target temperature, `AF` for sync).
+
+The integration identifies devices by MAC address, not by the MQTT username in the topic path. This means if a device's MQTT username changes (e.g. after re-provisioning), it is still recognized as the same device.
 ## Installation
 
 1. Copy the `custom_components/comet_wifi` directory from this repository into your Home Assistant config directory's `custom_components/` folder:
@@ -39,7 +53,7 @@ On boot, the thermostat attempts to set its clock via NTP to `time.windows.com` 
    ```
 2. Restart Home Assistant.
 3. Go to **Settings > Devices & Services > Add Integration** and search for **Comet Wi-Fi**.
-4. Follow the setup flow (automatic discovery or manual entry of Device ID and MAC address).
+4. Follow the setup flow (automatic discovery or manual entry of MQTT Username and MAC address).
 
 ## Developer Info & Testing
 
