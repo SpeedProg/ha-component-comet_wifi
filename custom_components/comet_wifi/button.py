@@ -31,12 +31,12 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Button entities."""
-    device_id = config_entry.data["device_id"]
+    mqtt_username = config_entry.data["mqtt_username"]
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
     async_add_entities(
-        [CometWifiClearScheduleButton(hass, config_entry, device_id, mac, name)]
+        [CometWifiClearScheduleButton(hass, config_entry, mqtt_username, mac, name)]
     )
 
 
@@ -56,16 +56,16 @@ class CometWifiClearScheduleButton(ButtonEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the clear schedule button."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_clear_schedule"
+        self._unique_id = f"{mqtt_username}_{mac}_clear_schedule"
         self._device_name = name
 
     @property
@@ -77,13 +77,13 @@ class CometWifiClearScheduleButton(ButtonEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
     async def async_press(self) -> None:
         """Clear all heating schedules from device memory."""
-        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
         _LOGGER.info("Clearing all heating schedules: %s", PAYLOAD_CLEAR_SCHEDULE)
         await async_publish_safe(
             self.hass, topic, PAYLOAD_CLEAR_SCHEDULE, qos=1, logger=_LOGGER,
@@ -91,7 +91,7 @@ class CometWifiClearScheduleButton(ButtonEntity):
         )
 
         # Post-command settings sync
-        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         _LOGGER.debug("Schedule clear sync sent to %s", sync_topic)
         await async_publish_safe(
             self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,

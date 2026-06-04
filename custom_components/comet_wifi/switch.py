@@ -46,7 +46,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Switch entities."""
-    device_id = config_entry.data["device_id"]
+    mqtt_username = config_entry.data["mqtt_username"]
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
@@ -55,7 +55,7 @@ async def async_setup_entry(
             CometWifiSwitch(
                 hass,
                 config_entry,
-                device_id,
+                mqtt_username,
                 mac,
                 name,
                 "Child Lock",
@@ -67,7 +67,7 @@ async def async_setup_entry(
             CometWifiSwitch(
                 hass,
                 config_entry,
-                device_id,
+                mqtt_username,
                 mac,
                 name,
                 "Keylock Plus",
@@ -79,7 +79,7 @@ async def async_setup_entry(
             CometWifiSwitch(
                 hass,
                 config_entry,
-                device_id,
+                mqtt_username,
                 mac,
                 name,
                 "Screen Rotation",
@@ -91,7 +91,7 @@ async def async_setup_entry(
             CometWifiSwitch(
                 hass,
                 config_entry,
-                device_id,
+                mqtt_username,
                 mac,
                 name,
                 "Auto Timechange",
@@ -103,7 +103,7 @@ async def async_setup_entry(
             CometWifiSwitch(
                 hass,
                 config_entry,
-                device_id,
+                mqtt_username,
                 mac,
                 name,
                 "Heating Schedule",
@@ -126,7 +126,7 @@ class CometWifiSwitch(SwitchEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
         entity_name: str,
@@ -139,9 +139,9 @@ class CometWifiSwitch(SwitchEntity):
         """Initialize the switch."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_{key}"
+        self._unique_id = f"{mqtt_username}_{mac}_{key}"
         self._device_name = name
         self._bitmask = bitmask
         self._on_payload = on_payload
@@ -160,7 +160,7 @@ class CometWifiSwitch(SwitchEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -187,7 +187,7 @@ class CometWifiSwitch(SwitchEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_SETTINGS_MASK),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_SETTINGS_MASK),
                 async_settings_received,
             )
         )
@@ -198,7 +198,7 @@ class CometWifiSwitch(SwitchEntity):
         if self.hass and self.entity_id:
             self.async_write_ha_state()
 
-        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
         _LOGGER.info("Turning ON %s: %s", self._attr_name, self._on_payload)
         await async_publish_safe(
             self.hass, topic, self._on_payload, qos=1, logger=_LOGGER,
@@ -206,7 +206,7 @@ class CometWifiSwitch(SwitchEntity):
         )
 
         # Post-command settings sync
-        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         await async_publish_safe(
             self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,
             description=f"switch {self._attr_name} sync",
@@ -218,7 +218,7 @@ class CometWifiSwitch(SwitchEntity):
         if self.hass and self.entity_id:
             self.async_write_ha_state()
 
-        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
         _LOGGER.info("Turning OFF %s: %s", self._attr_name, self._off_payload)
         await async_publish_safe(
             self.hass, topic, self._off_payload, qos=1, logger=_LOGGER,
@@ -226,7 +226,7 @@ class CometWifiSwitch(SwitchEntity):
         )
 
         # Post-command settings sync
-        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         await async_publish_safe(
             self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,
             description=f"switch {self._attr_name} sync",

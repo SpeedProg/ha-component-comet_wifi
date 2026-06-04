@@ -42,14 +42,14 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Number entities."""
-    device_id = config_entry.data["device_id"]
+    mqtt_username = config_entry.data["mqtt_username"]
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
     async_add_entities(
         [
-            CometWifiTempOffset(hass, config_entry, device_id, mac, name),
-            CometWifiWindowDuration(hass, config_entry, device_id, mac, name),
+            CometWifiTempOffset(hass, config_entry, mqtt_username, mac, name),
+            CometWifiWindowDuration(hass, config_entry, mqtt_username, mac, name),
         ]
     )
 
@@ -68,16 +68,16 @@ class CometWifiTempOffset(NumberEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the temp offset entity."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_temp_offset"
+        self._unique_id = f"{mqtt_username}_{mac}_temp_offset"
         self._device_name = name
 
         self._native_value: float | None = 0.0
@@ -91,7 +91,7 @@ class CometWifiTempOffset(NumberEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -120,7 +120,7 @@ class CometWifiTempOffset(NumberEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, "+", TOPIC_TEMP_OFFSET),
+                make_topic(self._mqtt_username, self._mac, "+", TOPIC_TEMP_OFFSET),
                 async_offset_received,
             )
         )
@@ -134,12 +134,12 @@ class CometWifiTempOffset(NumberEntity):
             val_int += 256
         payload = f"#{val_int:02X}"
 
-        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_TEMP_OFFSET)
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TEMP_OFFSET)
         _LOGGER.info("Setting temperature offset on %s: %s", topic, payload)
         await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="temp_offset command")
 
         # Use SYNC_OFFSET for setting commands
-        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         await async_publish_safe(
             self.hass, sync_topic, f"#{SYNC_OFFSET:08X}", qos=1,
             logger=_LOGGER, description="temp_offset sync",
@@ -165,16 +165,16 @@ class CometWifiWindowDuration(NumberEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the duration slider."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_window_duration"
+        self._unique_id = f"{mqtt_username}_{mac}_window_duration"
         self._device_name = name
 
         self._native_value: float | None = None
@@ -191,7 +191,7 @@ class CometWifiWindowDuration(NumberEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -223,7 +223,7 @@ class CometWifiWindowDuration(NumberEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, "+", TOPIC_WINDOW_CONFIG),
+                make_topic(self._mqtt_username, self._mac, "+", TOPIC_WINDOW_CONFIG),
                 async_config_received,
             )
         )
@@ -235,7 +235,7 @@ class CometWifiWindowDuration(NumberEntity):
         # Use cached sensitivity byte — avoids magic entity-ID lookup on sibling entity
         payload = f"#{self._sensitivity_byte}{dur_byte}"
 
-        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG)
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG)
         _LOGGER.info("Setting window open duration on %s: %s", topic, payload)
         await async_publish_safe(
             self.hass, topic, payload, qos=1, logger=_LOGGER,
@@ -243,7 +243,7 @@ class CometWifiWindowDuration(NumberEntity):
         )
 
         # Use SYNC_WINDOW_CONFIG for setting commands
-        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         await async_publish_safe(
             self.hass, sync_topic, f"#{SYNC_WINDOW_CONFIG:08X}", qos=1,
             logger=_LOGGER, description="window_duration sync",

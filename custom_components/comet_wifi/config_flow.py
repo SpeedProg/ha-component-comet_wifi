@@ -15,8 +15,8 @@ from homeassistant.core import callback
 from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
 
 from .const import (
-    BROADCAST_DEVICE_ID,
     BROADCAST_MAC,
+    BROADCAST_MQTT_USERNAME,
     BROADCAST_TIME_MACS,
     DEFAULT_MAC_OFFSETS,
     DISCOVERY_TOPIC_WILDCARD,
@@ -26,7 +26,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 MAC_REGEX = re.compile(r"^([0-9A-FA-F]{2}[:-]?){5}([0-9A-FA-F]{2})$")
-DEVICE_ID_REGEX = re.compile(r"^[0-9A-FA-F]{8}$")
+MQTT_USERNAME_REGEX = re.compile(r"^[0-9A-FA-F]{8}$")
 
 
 def clean_mac(mac: str) -> str:
@@ -49,18 +49,18 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         if len(topic_parts) < 3 or topic_parts[0] != "02":
             return self.async_abort(reason="invalid_discovery_info")
 
-        device_id = topic_parts[1]
+        mqtt_username = topic_parts[1]
         mac = topic_parts[2]
 
-        if device_id == "FFFFFFFF" or mac == "000000000004":
+        if mqtt_username == "FFFFFFFF" or mac == "000000000004":
             return self.async_abort(reason="invalid_discovery_info")
 
         mac_clean = clean_mac(mac)
-        unique_id = f"{device_id}_{mac_clean}"
+        unique_id = f"{mqtt_username}_{mac_clean}"
         await self.async_set_unique_id(unique_id)
         self._abort_if_unique_id_configured()
 
-        self._discovered.add((device_id, mac_clean))
+        self._discovered.add((mqtt_username, mac_clean))
         return await self.async_step_user()
 
     async def async_step_user(self, user_input: dict[str, str] | None = None) -> ConfigFlowResult:
@@ -74,10 +74,10 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
                 def async_handle_discovery_message(msg: ReceiveMessage) -> None:
                     topic_parts = msg.topic.split("/")
                     if len(topic_parts) >= 5 and topic_parts[0] == "02":
-                        device_id = topic_parts[1]
+                        mqtt_username = topic_parts[1]
                         mac = topic_parts[2]
-                        if device_id != BROADCAST_DEVICE_ID and mac != BROADCAST_MAC:
-                            self._discovered.add((device_id, clean_mac(mac)))
+                        if mqtt_username != BROADCAST_MQTT_USERNAME and mac != BROADCAST_MAC:
+                            self._discovered.add((mqtt_username, clean_mac(mac)))
 
                 try:
                     unsubscribe = await mqtt.async_subscribe(
@@ -92,31 +92,31 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
             # Check if user selected a discovered device
             selected_device = user_input.get("discovered_device")
             if selected_device and selected_device != "manual":
-                # Split selected_device (format: "DEVICE_ID|MAC")
+                # Split selected_device (format: "MQTT_USERNAME|MAC")
                 dev_id, mac_addr = selected_device.split("|")
-                user_input["device_id"] = dev_id
+                user_input["mqtt_username"] = dev_id
                 user_input["mac_address"] = mac_addr
 
-            device_id = user_input.get("device_id", "").strip().upper()
+            mqtt_username = user_input.get("mqtt_username", "").strip().upper()
             mac_address = user_input.get("mac_address", "").strip()
-            name = user_input.get("name", "").strip() or f"Comet WiFi {device_id}"
+            name = user_input.get("name", "").strip() or f"Comet WiFi {mqtt_username}"
 
             # Validation
-            if not DEVICE_ID_REGEX.match(device_id):
-                errors["device_id"] = "invalid_device_id"
+            if not MQTT_USERNAME_REGEX.match(mqtt_username):
+                errors["mqtt_username"] = "invalid_mqtt_username"
             if not MAC_REGEX.match(mac_address):
                 errors["mac_address"] = "invalid_mac"
 
             if not errors:
                 mac_clean = clean_mac(mac_address)
-                unique_id = f"{device_id}_{mac_clean}"
+                unique_id = f"{mqtt_username}_{mac_clean}"
                 await self.async_set_unique_id(unique_id)
                 self._abort_if_unique_id_configured()
 
                 return self.async_create_entry(
                     title=name,
                     data={
-                        "device_id": device_id,
+                        "mqtt_username": mqtt_username,
                         "mac_address": mac_clean,
                         "name": name,
                     },
@@ -127,7 +127,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
 
         # If we have discovered devices, show a dropdown
         if self._discovered:
-            options = {f"{dev_id}|{mac}": f"Comet WiFi {dev_id} (MAC: {mac})" for dev_id, mac in self._discovered}
+            options = {f"{dev_id}|{mac}": f"Comet WiFi {dev_id} (MAC: {mac})" for dev_id, mac in self._discovered}  # noqa: E741 (dev_id = mqtt_username)
             options["manual"] = "Configure manually"
             default_opt = list(options.keys())[0] if len(self._discovered) == 1 else "manual"
             schema_dict[vol.Optional("discovered_device", default=default_opt)] = vol.In(options)
@@ -135,7 +135,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         # Always add the manual fields (optional if dropdown used, otherwise required)
         schema_dict.update(
             {
-                vol.Optional("device_id", default=""): str,
+                vol.Optional("mqtt_username", default=""): str,
                 vol.Optional("mac_address", default=""): str,
                 vol.Optional("name", default=""): str,
             }

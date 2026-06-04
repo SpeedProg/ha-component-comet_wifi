@@ -25,11 +25,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Device Tracker entity."""
-    device_id = config_entry.data["device_id"]
+    mqtt_username = config_entry.data["mqtt_username"]
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
-    async_add_entities([CometWifiDeviceTracker(hass, config_entry, device_id, mac, name)])
+    async_add_entities([CometWifiDeviceTracker(hass, config_entry, mqtt_username, mac, name)])
 
 
 class CometWifiDeviceTracker(TrackerEntity):
@@ -42,16 +42,16 @@ class CometWifiDeviceTracker(TrackerEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the device tracker."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}"
+        self._unique_id = f"{mqtt_username}_{mac}"
         self._device_name = name
 
         self._last_seen: datetime | None = None
@@ -119,7 +119,7 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._last_seen = dt_util.utcnow()
         if not self._is_online:
             self._is_online = True
-            _LOGGER.info("Eurotronic Comet WiFi (%s) is ONLINE", self._device_id)
+            _LOGGER.info("Eurotronic Comet WiFi (%s) is ONLINE", self._mqtt_username)
         self.async_write_ha_state()
 
     @callback
@@ -128,7 +128,7 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._last_seen = dt_util.utcnow()
         if self._is_online:
             self._is_online = False
-            _LOGGER.warning("Eurotronic Comet WiFi (%s) reported COMM-LOSS", self._device_id)
+            _LOGGER.warning("Eurotronic Comet WiFi (%s) reported COMM-LOSS", self._mqtt_username)
         self.async_write_ha_state()
 
     @callback
@@ -145,7 +145,7 @@ class CometWifiDeviceTracker(TrackerEntity):
             self._is_online = False
             _LOGGER.warning(
                 "Eurotronic Comet WiFi (%s) has not broadcasted in %s hours. Marking OFFLINE.",
-                self._device_id,
+                self._mqtt_username,
                 time_since_seen.total_seconds() / 3600,
             )
             self.async_write_ha_state()

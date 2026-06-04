@@ -27,12 +27,12 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Binary Sensor entities."""
-    device_id = config_entry.data["device_id"]
+    mqtt_username = config_entry.data["mqtt_username"]
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
     async_add_entities(
-        [CometWifiHolidaySensor(hass, config_entry, device_id, mac, name)]
+        [CometWifiHolidaySensor(hass, config_entry, mqtt_username, mac, name)]
     )
 
 
@@ -48,16 +48,16 @@ class CometWifiHolidaySensor(BinarySensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the holiday mode binary sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_holiday"
+        self._unique_id = f"{mqtt_username}_{mac}_holiday"
         self._device_name = name
 
         self._is_on: bool = False
@@ -72,7 +72,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -127,7 +127,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG),
                 async_holiday_received,
             )
         )

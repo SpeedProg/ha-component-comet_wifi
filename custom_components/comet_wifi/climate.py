@@ -61,11 +61,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Climate entity."""
-    device_id = config_entry.data["device_id"]
+    mqtt_username = config_entry.data["mqtt_username"]
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
-    async_add_entities([CometWifiClimate(config_entry, device_id, mac, name)])
+    async_add_entities([CometWifiClimate(config_entry, mqtt_username, mac, name)])
 
 
 class CometWifiClimate(ClimateEntity):
@@ -83,16 +83,16 @@ class CometWifiClimate(ClimateEntity):
     def __init__(
         self,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the climate entity."""
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
         self._name = name
-        self._unique_id = f"{device_id}_{mac}"
+        self._unique_id = f"{mqtt_username}_{mac}"
 
         self._target_temp: float | None = None
         self._current_temp: float | None = None
@@ -167,7 +167,7 @@ class CometWifiClimate(ClimateEntity):
         # (sibling entity may not be registered yet during concurrent setup)
         if not self._holiday_entity_id:
             registry = er.async_get(self.hass)
-            target_uid = f"{self._device_id}_{self._mac}_holiday"
+            target_uid = f"{self._mqtt_username}_{self._mac}_holiday"
             entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, target_uid)
             if entity_id:
                 self._holiday_entity_id = entity_id
@@ -236,7 +236,7 @@ class CometWifiClimate(ClimateEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                f"02/{self._device_id}/{self._mac}/+/#",
+                f"02/{self._mqtt_username}/{self._mac}/+/#",
                 async_telemetry_received,
             )
         )
@@ -300,12 +300,12 @@ class CometWifiClimate(ClimateEntity):
         temp_val = int(temp * 2.0)
         payload = f"#{temp_val:02X}"
 
-        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_TARGET_TEMP)
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TARGET_TEMP)
         _LOGGER.info("Setting target temperature on %s: %s", topic, payload)
         await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="target_temp command")
 
         # Trigger sync request
-        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         await async_publish_safe(
             self.hass, sync_topic, f"#{SYNC_TEMP_MODE:08X}", qos=1,
             logger=_LOGGER, description="target_temp sync",
@@ -334,12 +334,11 @@ class CometWifiClimate(ClimateEntity):
             _LOGGER.warning("Unknown preset mode: %s", preset_mode)
             return
 
-        topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_OPERATING_MODE)
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_OPERATING_MODE)
         _LOGGER.info("Setting operating mode preset on %s: %s", topic, payload)
         await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="preset_mode command")
 
-        # Trigger sync request
-        sync_topic = make_topic(self._device_id, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         await async_publish_safe(
             self.hass, sync_topic, f"#{SYNC_TEMP_MODE:08X}", qos=1,
             logger=_LOGGER, description="preset_mode sync",

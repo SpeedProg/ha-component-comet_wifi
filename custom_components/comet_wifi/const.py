@@ -31,7 +31,7 @@ TOPIC_AP_SECURITY = "BF"
 
 # MQTT discovery and broadcast parameters
 DISCOVERY_TOPIC_WILDCARD = "02/+/+/V/#"
-BROADCAST_DEVICE_ID = "FFFFFFFF"
+BROADCAST_MQTT_USERNAME = "FFFFFFFF"
 BROADCAST_MAC = "000000000004"
 # The device subscribes to 4 broadcast time topics with MACs 1-4.
 # The broker must publish the current time to ALL four every 60 seconds.

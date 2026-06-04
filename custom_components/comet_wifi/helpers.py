@@ -22,19 +22,19 @@ def decode_payload(raw: bytes | bytearray | str) -> str:
     return raw.lstrip("#")
 
 
-def make_topic(device_id: str, mac: str, namespace: str, suffix: str) -> str:
+def make_topic(mqtt_username: str, mac: str, namespace: str, suffix: str) -> str:
     """Build a Comet Wi-Fi MQTT topic string.
 
     Args:
-        device_id: The device ID (e.g. ``'12345678'``).
+        mqtt_username: The MQTT username (e.g. ``'12345678'``).
         mac: The device MAC address (e.g. ``'D4FDE...'``).
         namespace: ``'S'`` for set commands, ``'V'`` for value telemetry.
         suffix: The topic register suffix (e.g. ``'A0'``, ``'A3'``).
 
     Returns:
-        Full topic string: ``'02/{device_id}/{mac}/{namespace}/{suffix}'``.
+        Full topic string: ``'02/{mqtt_username}/{mac}/{namespace}/{suffix}'``.
     """
-    return f"02/{device_id}/{mac}/{namespace}/{suffix}"
+    return f"02/{mqtt_username}/{mac}/{namespace}/{suffix}"
 
 
 async def async_publish_safe(

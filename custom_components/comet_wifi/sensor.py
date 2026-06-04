@@ -48,20 +48,20 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Sensor and Binary Sensor entities."""
-    device_id = config_entry.data["device_id"]
+    mqtt_username = config_entry.data["mqtt_username"]
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
     async_add_entities(
         [
-            CometWifiRSSI(hass, config_entry, device_id, mac, name),
-            CometWifiBatterySensor(hass, config_entry, device_id, mac, name),
-            CometWifiOperatingMode(hass, config_entry, device_id, mac, name),
-            CometWifiDeviceClock(hass, config_entry, device_id, mac, name),
-            CometWifiLocalIP(hass, config_entry, device_id, mac, name),
-            CometWifiFirmwareName(hass, config_entry, device_id, mac, name),
-            CometWifiWifiMac(hass, config_entry, device_id, mac, name),
-            CometWifiAPSecurity(hass, config_entry, device_id, mac, name),
+            CometWifiRSSI(hass, config_entry, mqtt_username, mac, name),
+            CometWifiBatterySensor(hass, config_entry, mqtt_username, mac, name),
+            CometWifiOperatingMode(hass, config_entry, mqtt_username, mac, name),
+            CometWifiDeviceClock(hass, config_entry, mqtt_username, mac, name),
+            CometWifiLocalIP(hass, config_entry, mqtt_username, mac, name),
+            CometWifiFirmwareName(hass, config_entry, mqtt_username, mac, name),
+            CometWifiWifiMac(hass, config_entry, mqtt_username, mac, name),
+            CometWifiAPSecurity(hass, config_entry, mqtt_username, mac, name),
         ]
     )
 
@@ -80,16 +80,16 @@ class CometWifiRSSI(SensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the RSSI sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_rssi"
+        self._unique_id = f"{mqtt_username}_{mac}_rssi"
         self._device_name = name
 
         self._native_value: int | None = None
@@ -103,7 +103,7 @@ class CometWifiRSSI(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -135,7 +135,7 @@ class CometWifiRSSI(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_RSSI),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_RSSI),
                 async_rssi_received,
             )
         )
@@ -155,16 +155,16 @@ class CometWifiBatterySensor(SensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the battery sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_battery"
+        self._unique_id = f"{mqtt_username}_{mac}_battery"
         self._device_name = name
 
         self._native_value: int | None = None
@@ -178,7 +178,7 @@ class CometWifiBatterySensor(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -203,7 +203,7 @@ class CometWifiBatterySensor(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_HARDWARE_CONFIG),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_HARDWARE_CONFIG),
                 async_battery_received,
             )
         )
@@ -222,16 +222,16 @@ class CometWifiOperatingMode(SensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the operating mode sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_operating_mode"
+        self._unique_id = f"{mqtt_username}_{mac}_operating_mode"
         self._device_name = name
 
         self._attr_native_value = "Normal"
@@ -246,7 +246,7 @@ class CometWifiOperatingMode(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -260,7 +260,7 @@ class CometWifiOperatingMode(SensorEntity):
                 val = int(payload, 16)
                 KNOWN_BITS = VAL_MODE_CALIBRATION_BITS | VAL_MODE_KEYLOCK_ACTIVE | VAL_MODE_WINDOW_OPEN
                 if val & ~KNOWN_BITS:
-                    _LOGGER.warning("Unknown operating mode bits 0x%04X on %s/%s", val, self._device_id, self._mac)
+                    _LOGGER.warning("Unknown operating mode bits 0x%04X on %s/%s", val, self._mqtt_username, self._mac)
                     self._attr_native_value = "Unknown Value"
                 elif val & VAL_MODE_CALIBRATION_BITS:
                     self._attr_native_value = "Calibration Active"
@@ -278,7 +278,7 @@ class CometWifiOperatingMode(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_OPERATING_MODE),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_OPERATING_MODE),
                 async_mode_received,
             )
         )
@@ -296,16 +296,16 @@ class CometWifiDeviceClock(SensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the device clock sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_device_clock"
+        self._unique_id = f"{mqtt_username}_{mac}_device_clock"
         self._device_name = name
 
         self._native_value: datetime | None = None
@@ -319,7 +319,7 @@ class CometWifiDeviceClock(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -351,7 +351,7 @@ class CometWifiDeviceClock(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_DEVICE_CLOCK),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_DEVICE_CLOCK),
                 async_clock_received,
             )
         )
@@ -369,16 +369,16 @@ class CometWifiLocalIP(SensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the local IP sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_local_ip"
+        self._unique_id = f"{mqtt_username}_{mac}_local_ip"
         self._device_name = name
 
         self._native_value: str | None = None
@@ -392,7 +392,7 @@ class CometWifiLocalIP(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -419,7 +419,7 @@ class CometWifiLocalIP(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_LOCAL_IP),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_LOCAL_IP),
                 async_ip_received,
             )
         )
@@ -437,16 +437,16 @@ class CometWifiFirmwareName(SensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the firmware name sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_firmware_name"
+        self._unique_id = f"{mqtt_username}_{mac}_firmware_name"
         self._device_name = name
 
         self._native_value: str | None = None
@@ -460,7 +460,7 @@ class CometWifiFirmwareName(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -484,7 +484,7 @@ class CometWifiFirmwareName(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_NAME),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_NAME),
                 async_firmware_name_received,
             )
         )
@@ -502,16 +502,16 @@ class CometWifiWifiMac(SensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the WiFi MAC sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_wifi_mac"
+        self._unique_id = f"{mqtt_username}_{mac}_wifi_mac"
         self._device_name = name
 
         self._native_value: str | None = None
@@ -525,7 +525,7 @@ class CometWifiWifiMac(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -546,7 +546,7 @@ class CometWifiWifiMac(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_WIFI_MAC),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_WIFI_MAC),
                 async_wifi_mac_received,
             )
         )
@@ -564,16 +564,16 @@ class CometWifiAPSecurity(SensorEntity):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        device_id: str,
+        mqtt_username: str,
         mac: str,
         name: str,
     ) -> None:
         """Initialize the AP security sensor."""
         self.hass = hass
         self._entry = entry
-        self._device_id = device_id
+        self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{device_id}_{mac}_ap_security"
+        self._unique_id = f"{mqtt_username}_{mac}_ap_security"
         self._device_name = name
 
         self._native_value: str | None = None
@@ -587,7 +587,7 @@ class CometWifiAPSecurity(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._device_id}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
             name=self._device_name,
         )
 
@@ -611,7 +611,7 @@ class CometWifiAPSecurity(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._device_id, self._mac, NAMESPACE_VALUE, TOPIC_AP_SECURITY),
+                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_AP_SECURITY),
                 async_ap_security_received,
             )
         )
