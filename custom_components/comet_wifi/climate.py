@@ -236,7 +236,7 @@ class CometWifiClimate(ClimateEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                f"02/{self._mqtt_username}/{self._mac}/+/#",
+                f"02/+/{self._mac}/+/#",
                 async_telemetry_received,
             )
         )

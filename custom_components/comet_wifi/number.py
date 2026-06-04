@@ -120,7 +120,7 @@ class CometWifiTempOffset(NumberEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, "+", TOPIC_TEMP_OFFSET),
+                make_topic("+", self._mac, "+", TOPIC_TEMP_OFFSET),
                 async_offset_received,
             )
         )
@@ -223,7 +223,7 @@ class CometWifiWindowDuration(NumberEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, "+", TOPIC_WINDOW_CONFIG),
+                make_topic("+", self._mac, "+", TOPIC_WINDOW_CONFIG),
                 async_config_received,
             )
         )

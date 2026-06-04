@@ -25,8 +25,14 @@ def decode_payload(raw: bytes | bytearray | str) -> str:
 def make_topic(mqtt_username: str, mac: str, namespace: str, suffix: str) -> str:
     """Build a Comet Wi-Fi MQTT topic string.
 
+    Pass ``'+'`` as *mqtt_username* to create a subscription-level wildcard
+    for any MQTT username.  The MAC address is the stable device identity;
+    the MQTT username in the topic path may change over time across
+    re-provisioning.
+
     Args:
-        mqtt_username: The MQTT username (e.g. ``'12345678'``).
+        mqtt_username: The MQTT username (e.g. ``'12345678'``) or
+            ``'+'`` for a wildcard subscription.
         mac: The device MAC address (e.g. ``'D4FDE...'``).
         namespace: ``'S'`` for set commands, ``'V'`` for value telemetry.
         suffix: The topic register suffix (e.g. ``'A0'``, ``'A3'``).

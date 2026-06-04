@@ -135,7 +135,7 @@ class CometWifiRSSI(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_RSSI),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_RSSI),
                 async_rssi_received,
             )
         )
@@ -203,7 +203,7 @@ class CometWifiBatterySensor(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_HARDWARE_CONFIG),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_HARDWARE_CONFIG),
                 async_battery_received,
             )
         )
@@ -278,7 +278,7 @@ class CometWifiOperatingMode(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_OPERATING_MODE),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_OPERATING_MODE),
                 async_mode_received,
             )
         )
@@ -351,7 +351,7 @@ class CometWifiDeviceClock(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_DEVICE_CLOCK),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_DEVICE_CLOCK),
                 async_clock_received,
             )
         )
@@ -419,7 +419,7 @@ class CometWifiLocalIP(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_LOCAL_IP),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_LOCAL_IP),
                 async_ip_received,
             )
         )
@@ -484,7 +484,7 @@ class CometWifiFirmwareName(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_NAME),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_NAME),
                 async_firmware_name_received,
             )
         )
@@ -546,7 +546,7 @@ class CometWifiWifiMac(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_WIFI_MAC),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_WIFI_MAC),
                 async_wifi_mac_received,
             )
         )
@@ -611,7 +611,7 @@ class CometWifiAPSecurity(SensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_AP_SECURITY),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_AP_SECURITY),
                 async_ap_security_received,
             )
         )

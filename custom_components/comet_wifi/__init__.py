@@ -277,7 +277,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(
         await mqtt.async_subscribe(
             hass,
-            make_topic(mqtt_username, mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_VERSION),
+            make_topic("+", mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_VERSION),
             async_firmware_received,
         )
     )

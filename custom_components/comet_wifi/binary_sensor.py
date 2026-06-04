@@ -127,7 +127,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic(self._mqtt_username, self._mac, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG),
                 async_holiday_received,
             )
         )
