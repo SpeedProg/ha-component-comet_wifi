@@ -99,7 +99,9 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
 
             mqtt_username = user_input.get("mqtt_username", "").strip().upper()
             mac_address = user_input.get("mac_address", "").strip()
-            name = user_input.get("name", "").strip() or f"Comet WiFi {mqtt_username}"
+            mac_clean = clean_mac(mac_address)
+            formatted_mac = ":".join(mac_clean[i:i+2] for i in range(0, 12, 2))
+            name = user_input.get("name", "").strip() or f"Comet WiFi {formatted_mac}"
 
             # Validation
             if not MQTT_USERNAME_REGEX.match(mqtt_username):
@@ -108,7 +110,6 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
                 errors["mac_address"] = "invalid_mac"
 
             if not errors:
-                mac_clean = clean_mac(mac_address)
                 await self.async_set_unique_id(mac_clean)
                 self._abort_if_unique_id_configured()
 
