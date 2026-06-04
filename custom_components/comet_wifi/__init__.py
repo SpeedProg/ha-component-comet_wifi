@@ -154,7 +154,7 @@ _HASS_KEY_MAC_OFFSETS = "mac_offsets"
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Eurotronic Comet Wi-Fi component."""
     hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN]["discovered_devices"] = set()
+    hass.data[DOMAIN]["discovered_devices"] = {}
 
     # Wildcard listener to auto-detect devices
     # Listen on discovery wildcard to parse MQTT Username and MAC address
@@ -168,14 +168,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             mac = topic_parts[2]
             # Ignore FFFFFFFF or broadcast MACs
             if mqtt_username != BROADCAST_MQTT_USERNAME and mac != BROADCAST_MAC:
-                device_info = (mqtt_username, mac)
-                if device_info not in hass.data[DOMAIN]["discovered_devices"]:
+                discovered = hass.data[DOMAIN]["discovered_devices"]
+                if mac not in discovered:
+                    discovered[mac] = mqtt_username
                     _LOGGER.info(
                         "Discovered Eurotronic Comet WiFi: MQTT Username %s, MAC %s",
                         mqtt_username,
                         mac,
                     )
-                    hass.data[DOMAIN]["discovered_devices"].add(device_info)
 
     # Subscribe to discovery wildcard
     await mqtt.async_subscribe(hass, DISCOVERY_TOPIC_WILDCARD, async_handle_discovery_message)

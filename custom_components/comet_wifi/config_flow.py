@@ -41,7 +41,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
 
     def __init__(self) -> None:
         """Initialize the config flow."""
-        self._discovered: set[tuple[str, str]] = set()
+        self._discovered: dict[str, str] = {}  # mac → mqtt_username
 
     async def async_step_mqtt(self, discovery_info: MqttServiceInfo) -> ConfigFlowResult:
         """Handle MQTT discovery."""
@@ -56,11 +56,10 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
             return self.async_abort(reason="invalid_discovery_info")
 
         mac_clean = clean_mac(mac)
-        mac_clean_upper = mac_clean.upper()
-        await self.async_set_unique_id(mac_clean_upper)
+        await self.async_set_unique_id(mac_clean)
         self._abort_if_unique_id_configured()
 
-        self._discovered.add((mqtt_username, mac_clean))
+        self._discovered.setdefault(mac_clean, mqtt_username)
         return await self.async_step_user()
 
     async def async_step_user(self, user_input: dict[str, str] | None = None) -> ConfigFlowResult:
@@ -77,7 +76,8 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
                         mqtt_username = topic_parts[1]
                         mac = topic_parts[2]
                         if mqtt_username != BROADCAST_MQTT_USERNAME and mac != BROADCAST_MAC:
-                            self._discovered.add((mqtt_username, clean_mac(mac)))
+                            mac_clean = clean_mac(mac)
+                            self._discovered.setdefault(mac_clean, mqtt_username)
 
                 try:
                     unsubscribe = await mqtt.async_subscribe(
@@ -126,7 +126,10 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
 
         # If we have discovered devices, show a dropdown
         if self._discovered:
-            options = {f"{dev_id}|{mac}": f"Comet WiFi {dev_id} (MAC: {mac})" for dev_id, mac in self._discovered}  # noqa: E741 (dev_id = mqtt_username)
+            options = {
+                f"{dev_id}|{mac}": f"Comet WiFi {dev_id} (MAC: {mac})"
+                for mac, dev_id in self._discovered.items()  # noqa: E741
+            }
             options["manual"] = "Configure manually"
             default_opt = list(options.keys())[0] if len(self._discovered) == 1 else "manual"
             schema_dict[vol.Optional("discovered_device", default=default_opt)] = vol.In(options)
