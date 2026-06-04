@@ -268,7 +268,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             val = bytes.fromhex(payload).decode("ascii").strip()
             _LOGGER.info("Decoded firmware version for %s: %s", mqtt_username, val)
             device_registry = dr.async_get(hass)
-            device = device_registry.async_get_device(identifiers={(DOMAIN, f"{mqtt_username}_{mac}")})
+            device = device_registry.async_get_device(identifiers={(DOMAIN, f"{mac}")})
             if device:
                 device_registry.async_update_device(device.id, sw_version=val)
         except Exception as ex:

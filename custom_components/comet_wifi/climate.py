@@ -92,7 +92,7 @@ class CometWifiClimate(ClimateEntity):
         self._mqtt_username = mqtt_username
         self._mac = mac
         self._name = name
-        self._unique_id = f"{mqtt_username}_{mac}"
+        self._unique_id = f"{mac}"
 
         self._target_temp: float | None = None
         self._current_temp: float | None = None
@@ -167,7 +167,7 @@ class CometWifiClimate(ClimateEntity):
         # (sibling entity may not be registered yet during concurrent setup)
         if not self._holiday_entity_id:
             registry = er.async_get(self.hass)
-            target_uid = f"{self._mqtt_username}_{self._mac}_holiday"
+            target_uid = f"{self._mac}_holiday"
             entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, target_uid)
             if entity_id:
                 self._holiday_entity_id = entity_id

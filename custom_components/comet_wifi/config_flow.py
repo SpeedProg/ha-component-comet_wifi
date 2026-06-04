@@ -56,8 +56,8 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
             return self.async_abort(reason="invalid_discovery_info")
 
         mac_clean = clean_mac(mac)
-        unique_id = f"{mqtt_username}_{mac_clean}"
-        await self.async_set_unique_id(unique_id)
+        mac_clean_upper = mac_clean.upper()
+        await self.async_set_unique_id(mac_clean_upper)
         self._abort_if_unique_id_configured()
 
         self._discovered.add((mqtt_username, mac_clean))
@@ -109,8 +109,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
 
             if not errors:
                 mac_clean = clean_mac(mac_address)
-                unique_id = f"{mqtt_username}_{mac_clean}"
-                await self.async_set_unique_id(unique_id)
+                await self.async_set_unique_id(mac_clean)
                 self._abort_if_unique_id_configured()
 
                 return self.async_create_entry(

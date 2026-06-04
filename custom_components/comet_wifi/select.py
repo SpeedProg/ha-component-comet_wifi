@@ -69,7 +69,7 @@ class CometWifiWindowSensitivity(SelectEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_window_sensitivity"
+        self._unique_id = f"{mac}_window_sensitivity"
         self._device_name = name
 
         self._current_option: str | None = None
@@ -86,7 +86,7 @@ class CometWifiWindowSensitivity(SelectEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 

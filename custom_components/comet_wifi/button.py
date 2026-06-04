@@ -65,7 +65,7 @@ class CometWifiClearScheduleButton(ButtonEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_clear_schedule"
+        self._unique_id = f"{mac}_clear_schedule"
         self._device_name = name
 
     @property
@@ -77,7 +77,7 @@ class CometWifiClearScheduleButton(ButtonEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 

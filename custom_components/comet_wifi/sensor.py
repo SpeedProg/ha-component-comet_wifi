@@ -89,7 +89,7 @@ class CometWifiRSSI(SensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_rssi"
+        self._unique_id = f"{mac}_rssi"
         self._device_name = name
 
         self._native_value: int | None = None
@@ -103,7 +103,7 @@ class CometWifiRSSI(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 
@@ -164,7 +164,7 @@ class CometWifiBatterySensor(SensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_battery"
+        self._unique_id = f"{mac}_battery"
         self._device_name = name
 
         self._native_value: int | None = None
@@ -178,7 +178,7 @@ class CometWifiBatterySensor(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 
@@ -231,7 +231,7 @@ class CometWifiOperatingMode(SensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_operating_mode"
+        self._unique_id = f"{mac}_operating_mode"
         self._device_name = name
 
         self._attr_native_value = "Normal"
@@ -246,7 +246,7 @@ class CometWifiOperatingMode(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 
@@ -305,7 +305,7 @@ class CometWifiDeviceClock(SensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_device_clock"
+        self._unique_id = f"{mac}_device_clock"
         self._device_name = name
 
         self._native_value: datetime | None = None
@@ -319,7 +319,7 @@ class CometWifiDeviceClock(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 
@@ -378,7 +378,7 @@ class CometWifiLocalIP(SensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_local_ip"
+        self._unique_id = f"{mac}_local_ip"
         self._device_name = name
 
         self._native_value: str | None = None
@@ -392,7 +392,7 @@ class CometWifiLocalIP(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 
@@ -446,7 +446,7 @@ class CometWifiFirmwareName(SensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_firmware_name"
+        self._unique_id = f"{mac}_firmware_name"
         self._device_name = name
 
         self._native_value: str | None = None
@@ -460,7 +460,7 @@ class CometWifiFirmwareName(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 
@@ -511,7 +511,7 @@ class CometWifiWifiMac(SensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_wifi_mac"
+        self._unique_id = f"{mac}_wifi_mac"
         self._device_name = name
 
         self._native_value: str | None = None
@@ -525,7 +525,7 @@ class CometWifiWifiMac(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 
@@ -573,7 +573,7 @@ class CometWifiAPSecurity(SensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_ap_security"
+        self._unique_id = f"{mac}_ap_security"
         self._device_name = name
 
         self._native_value: str | None = None
@@ -587,7 +587,7 @@ class CometWifiAPSecurity(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 

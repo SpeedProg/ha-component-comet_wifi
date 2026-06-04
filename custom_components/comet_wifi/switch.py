@@ -141,7 +141,7 @@ class CometWifiSwitch(SwitchEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}_{key}"
+        self._unique_id = f"{mac}_{key}"
         self._device_name = name
         self._bitmask = bitmask
         self._on_payload = on_payload
@@ -160,7 +160,7 @@ class CometWifiSwitch(SwitchEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mqtt_username}_{self._mac}")},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 

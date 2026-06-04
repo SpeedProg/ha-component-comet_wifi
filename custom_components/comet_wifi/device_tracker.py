@@ -51,7 +51,7 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mqtt_username}_{mac}"
+        self._unique_id = f"{mac}"
         self._device_name = name
 
         self._last_seen: datetime | None = None
@@ -66,7 +66,7 @@ class CometWifiDeviceTracker(TrackerEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, self._unique_id)},
+            identifiers={(DOMAIN, f"{self._mac}")},
             name=self._device_name,
         )
 
