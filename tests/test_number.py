@@ -2,10 +2,10 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from comet_wifi.const import SYNC_OFFSET, SYNC_WINDOW_CONFIG
 from comet_wifi.number import CometWifiTempOffset, CometWifiWindowDuration
 from homeassistant.components.mqtt import ReceiveMessage
+import pytest
 
 
 @pytest.mark.asyncio
@@ -14,7 +14,9 @@ async def test_temp_offset_attributes() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    offset = CometWifiTempOffset(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    offset = CometWifiTempOffset(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     assert offset.name == "Temperature Offset"
     assert offset.unique_id == "001122334455_temp_offset"
@@ -29,14 +31,24 @@ async def test_temp_offset_set_positive() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    offset = CometWifiTempOffset(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    offset = CometWifiTempOffset(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
-    with patch("comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch(
+        "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
         await offset.async_set_native_value(1.5)
 
-        mock_publish.assert_any_call(hass, "02/test_device/001122334455/S/A2", "#03", qos=1, retain=False)
         mock_publish.assert_any_call(
-            hass, "02/test_device/001122334455/S/AF", f"#{SYNC_OFFSET:08X}", qos=1, retain=False
+            hass, "02/test_device/001122334455/S/A2", "#03", qos=1, retain=False
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_OFFSET:08X}",
+            qos=1,
+            retain=False,
         )
 
 
@@ -46,15 +58,25 @@ async def test_temp_offset_set_negative() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    offset = CometWifiTempOffset(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    offset = CometWifiTempOffset(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
-    with patch("comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch(
+        "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
         await offset.async_set_native_value(-3.0)
 
         # -3.0 * 2 = -6 → two's complement: -6 + 256 = 250 = 0xFA
-        mock_publish.assert_any_call(hass, "02/test_device/001122334455/S/A2", "#FA", qos=1, retain=False)
         mock_publish.assert_any_call(
-            hass, "02/test_device/001122334455/S/AF", f"#{SYNC_OFFSET:08X}", qos=1, retain=False
+            hass, "02/test_device/001122334455/S/A2", "#FA", qos=1, retain=False
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_OFFSET:08X}",
+            qos=1,
+            retain=False,
         )
 
 
@@ -64,7 +86,9 @@ async def test_temp_offset_subscription_callback() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    offset = CometWifiTempOffset(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    offset = CometWifiTempOffset(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     subscribe_callback = None
 
@@ -111,7 +135,9 @@ async def test_window_duration_attributes() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    duration = CometWifiWindowDuration(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    duration = CometWifiWindowDuration(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     assert duration.name == "Window Open Duration"
     assert duration.unique_id == "001122334455_window_duration"
@@ -126,15 +152,25 @@ async def test_window_duration_set_value() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    duration = CometWifiWindowDuration(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    duration = CometWifiWindowDuration(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
-    with patch("comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch(
+        "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
         await duration.async_set_native_value(45.0)
 
         # Default sensitivity is "Middle" → 0x08, 45 min = 0x2D
-        mock_publish.assert_any_call(hass, "02/test_device/001122334455/S/A5", "#082D", qos=1, retain=False)
         mock_publish.assert_any_call(
-            hass, "02/test_device/001122334455/S/AF", f"#{SYNC_WINDOW_CONFIG:08X}", qos=1, retain=False
+            hass, "02/test_device/001122334455/S/A5", "#082D", qos=1, retain=False
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_WINDOW_CONFIG:08X}",
+            qos=1,
+            retain=False,
         )
 
 
@@ -144,7 +180,9 @@ async def test_window_duration_subscription_callback() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    duration = CometWifiWindowDuration(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    duration = CometWifiWindowDuration(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     subscribe_callback = None
 
@@ -171,6 +209,10 @@ async def test_window_duration_subscription_callback() -> None:
         subscribe_callback(msg)
         assert duration.native_value == 30.0
         # Subsequent write should use cached 0C, not default 08
-        with patch("comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        with patch(
+            "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+        ) as mock_publish:
             await duration.async_set_native_value(45.0)
-            mock_publish.assert_any_call(hass, "02/test_device/001122334455/S/A5", "#0C2D", qos=1, retain=False)
+            mock_publish.assert_any_call(
+                hass, "02/test_device/001122334455/S/A5", "#0C2D", qos=1, retain=False
+            )

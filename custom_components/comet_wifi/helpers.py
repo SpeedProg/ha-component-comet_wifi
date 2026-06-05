@@ -1,7 +1,5 @@
 """Shared helpers for the Eurotronic Comet Wi-Fi integration."""
 
-from __future__ import annotations
-
 import logging
 
 from homeassistant.components import mqtt
@@ -59,7 +57,7 @@ async def async_publish_safe(
     """
     try:
         await mqtt.async_publish(hass, topic, payload, qos=qos, retain=retain)
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001
         logger.error(
             "MQTT publish failed%s on %s: %s",
             f" ({description})" if description else "",

@@ -1,9 +1,7 @@
 """Support for Eurotronic Comet Wi-Fi Sensor entities."""
 
-from __future__ import annotations
-
-import logging
 from datetime import datetime
+import logging
 
 from homeassistant.components import mqtt
 from homeassistant.components.mqtt import ReceiveMessage
@@ -215,7 +213,13 @@ class CometWifiOperatingMode(SensorEntity):
     _attr_has_entity_name = True
     _attr_name = "Operating Mode"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["Normal", "Calibration Active", "Keylock Active", "Window Open", "Unknown Value"]
+    _attr_options = [
+        "Normal",
+        "Calibration Active",
+        "Keylock Active",
+        "Window Open",
+        "Unknown Value",
+    ]
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(
@@ -258,9 +262,18 @@ class CometWifiOperatingMode(SensorEntity):
             payload = decode_payload(msg.payload)
             try:
                 val = int(payload, 16)
-                KNOWN_BITS = VAL_MODE_CALIBRATION_BITS | VAL_MODE_KEYLOCK_ACTIVE | VAL_MODE_WINDOW_OPEN
-                if val & ~KNOWN_BITS:
-                    _LOGGER.warning("Unknown operating mode bits 0x%04X on %s/%s", val, self._mqtt_username, self._mac)
+                known_bits = (
+                    VAL_MODE_CALIBRATION_BITS
+                    | VAL_MODE_KEYLOCK_ACTIVE
+                    | VAL_MODE_WINDOW_OPEN
+                )
+                if val & ~known_bits:
+                    _LOGGER.warning(
+                        "Unknown operating mode bits 0x%04X on %s/%s",
+                        val,
+                        self._mqtt_username,
+                        self._mac,
+                    )
                     self._attr_native_value = "Unknown Value"
                 elif val & VAL_MODE_CALIBRATION_BITS:
                     self._attr_native_value = "Calibration Active"
@@ -410,7 +423,7 @@ class CometWifiLocalIP(SensorEntity):
             hex_str = payload
             if len(hex_str) >= 10:
                 try:
-                    ip_bytes = [int(hex_str[i:i+2], 16) for i in range(2, 10, 2)]
+                    ip_bytes = [int(hex_str[i : i + 2], 16) for i in range(2, 10, 2)]
                     self._native_value = ".".join(str(b) for b in ip_bytes)
                     self.async_write_ha_state()
                 except ValueError:
@@ -478,7 +491,7 @@ class CometWifiFirmwareName(SensorEntity):
             try:
                 self._native_value = bytes.fromhex(payload).decode("ascii").strip()
                 self.async_write_ha_state()
-            except (ValueError, UnicodeDecodeError):
+            except ValueError, UnicodeDecodeError:
                 _LOGGER.error("Invalid firmware name payload: %s", msg.payload)
 
         self.async_on_remove(
@@ -605,7 +618,7 @@ class CometWifiAPSecurity(SensorEntity):
             try:
                 self._native_value = bytes.fromhex(payload).decode("ascii").strip()
                 self.async_write_ha_state()
-            except (ValueError, UnicodeDecodeError):
+            except ValueError, UnicodeDecodeError:
                 _LOGGER.error("Invalid AP security payload: %s", msg.payload)
 
         self.async_on_remove(

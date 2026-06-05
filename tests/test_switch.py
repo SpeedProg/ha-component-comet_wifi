@@ -2,10 +2,10 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from comet_wifi.const import BIT_SCHEDULE
 from comet_wifi.switch import CometWifiSwitch
 from homeassistant.components.mqtt import ReceiveMessage
+import pytest
 
 
 @pytest.mark.asyncio
@@ -34,7 +34,9 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
     assert switch.is_on is None
 
     # Mock mqtt.async_publish
-    with patch("comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch(
+        "comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
         # Happy Path: Turn ON
         await switch.async_turn_on()
 
@@ -97,7 +99,9 @@ async def test_heating_schedule_switch_state_updates() -> None:
     # Mock async_subscribe and track the callback
     subscribe_callback = None
 
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()  # return a subscription removal callback
@@ -122,7 +126,9 @@ async def test_heating_schedule_switch_state_updates() -> None:
 
     with patch.object(switch, "async_write_ha_state") as mock_write_state:
         subscribe_callback(msg_on)
-        assert switch.is_on is False  # Inverted: bit 13 set to 1 means schedule is inactive/OFF
+        assert (
+            switch.is_on is False
+        )  # Inverted: bit 13 set to 1 means schedule is inactive/OFF
         mock_write_state.assert_called_once()
 
     # Send update where bit 13 (0x2000) is set to 0 (Schedule is ON / Bypass OFF)
@@ -138,7 +144,9 @@ async def test_heating_schedule_switch_state_updates() -> None:
 
     with patch.object(switch, "async_write_ha_state") as mock_write_state:
         subscribe_callback(msg_off)
-        assert switch.is_on is True  # Inverted: bit 13 set to 0 means schedule is active/ON
+        assert (
+            switch.is_on is True
+        )  # Inverted: bit 13 set to 0 means schedule is active/ON
         mock_write_state.assert_called_once()
 
 
@@ -162,9 +170,10 @@ async def test_switch_optimistic_update() -> None:
     )
     switch.entity_id = "switch.test_child_lock"
 
-    with patch("comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock), \
-         patch.object(switch, "async_write_ha_state") as mock_write_state:
-
+    with (
+        patch("comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock),
+        patch.object(switch, "async_write_ha_state") as mock_write_state,
+    ):
         # Happy Path: Turn ON optimistically
         await switch.async_turn_on()
         assert switch.is_on is True

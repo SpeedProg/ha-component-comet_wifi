@@ -2,10 +2,10 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from comet_wifi.const import SYNC_WINDOW_CONFIG
 from comet_wifi.select import CometWifiWindowSensitivity
 from homeassistant.components.mqtt import ReceiveMessage
+import pytest
 
 
 @pytest.mark.asyncio
@@ -14,7 +14,9 @@ async def test_window_sensitivity_attributes() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    sens = CometWifiWindowSensitivity(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    sens = CometWifiWindowSensitivity(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     assert sens.name == "Window Sensitivity"
     assert sens.unique_id == "001122334455_window_sensitivity"
@@ -27,15 +29,25 @@ async def test_window_sensitivity_select_option() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    sens = CometWifiWindowSensitivity(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    sens = CometWifiWindowSensitivity(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
-    with patch("comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch(
+        "comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
         await sens.async_select_option("Insensitive")
 
         # Default duration is 30 minutes (0x1E), Insensitive = 0C
-        mock_publish.assert_any_call(hass, "02/test_device/001122334455/S/A5", "#0C1E", qos=1, retain=False)
         mock_publish.assert_any_call(
-            hass, "02/test_device/001122334455/S/AF", f"#{SYNC_WINDOW_CONFIG:08X}", qos=1, retain=False
+            hass, "02/test_device/001122334455/S/A5", "#0C1E", qos=1, retain=False
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_WINDOW_CONFIG:08X}",
+            qos=1,
+            retain=False,
         )
 
 
@@ -45,13 +57,19 @@ async def test_window_sensitivity_select_off() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    sens = CometWifiWindowSensitivity(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    sens = CometWifiWindowSensitivity(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
-    with patch("comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch(
+        "comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
         await sens.async_select_option("Off")
 
         # Default duration is 30 minutes (0x1E), Off = 80
-        mock_publish.assert_any_call(hass, "02/test_device/001122334455/S/A5", "#801E", qos=1, retain=False)
+        mock_publish.assert_any_call(
+            hass, "02/test_device/001122334455/S/A5", "#801E", qos=1, retain=False
+        )
 
 
 @pytest.mark.asyncio
@@ -60,7 +78,9 @@ async def test_window_sensitivity_subscription_callback() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    sens = CometWifiWindowSensitivity(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    sens = CometWifiWindowSensitivity(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     subscribe_callback = None
 
@@ -88,7 +108,11 @@ async def test_window_sensitivity_subscription_callback() -> None:
         assert sens.current_option == "Insensitive"
 
         # Subsequent write should use cached duration 45 (0x2D), not default 30
-        with patch("comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+        with patch(
+            "comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock
+        ) as mock_publish:
             await sens.async_select_option("Very Sensitive")
             # Very Sensitive = 04, duration = 45 = 0x2D
-            mock_publish.assert_any_call(hass, "02/test_device/001122334455/S/A5", "#042D", qos=1, retain=False)
+            mock_publish.assert_any_call(
+                hass, "02/test_device/001122334455/S/A5", "#042D", qos=1, retain=False
+            )

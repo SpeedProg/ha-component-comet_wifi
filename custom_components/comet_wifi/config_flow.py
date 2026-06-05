@@ -1,18 +1,16 @@
 """Config flow for Eurotronic Comet Wi-Fi integration."""
 
-from __future__ import annotations
-
 import asyncio
 import logging
 import re
 
-import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import mqtt
 from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
 from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
+import voluptuous as vol
 
 from .const import (
     BROADCAST_MAC,
@@ -43,7 +41,9 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         """Initialize the config flow."""
         self._discovered: dict[str, str] = {}  # mac → mqtt_username
 
-    async def async_step_mqtt(self, discovery_info: MqttServiceInfo) -> ConfigFlowResult:
+    async def async_step_mqtt(
+        self, discovery_info: MqttServiceInfo
+    ) -> ConfigFlowResult:
         """Handle MQTT discovery."""
         topic_parts = discovery_info.topic.split("/")
         if len(topic_parts) < 3 or topic_parts[0] != "02":
@@ -62,7 +62,9 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         self._discovered.setdefault(mac_clean, mqtt_username)
         return await self.async_step_user()
 
-    async def async_step_user(self, user_input: dict[str, str] | None = None) -> ConfigFlowResult:
+    async def async_step_user(
+        self, user_input: dict[str, str] | None = None
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
 
@@ -75,18 +77,23 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
                     if len(topic_parts) >= 5 and topic_parts[0] == "02":
                         mqtt_username = topic_parts[1]
                         mac = topic_parts[2]
-                        if mqtt_username != BROADCAST_MQTT_USERNAME and mac != BROADCAST_MAC:
+                        if (
+                            mqtt_username != BROADCAST_MQTT_USERNAME
+                            and mac != BROADCAST_MAC
+                        ):
                             mac_clean = clean_mac(mac)
                             self._discovered.setdefault(mac_clean, mqtt_username)
 
                 try:
                     unsubscribe = await mqtt.async_subscribe(
-                        self.hass, DISCOVERY_TOPIC_WILDCARD, async_handle_discovery_message
+                        self.hass,
+                        DISCOVERY_TOPIC_WILDCARD,
+                        async_handle_discovery_message,
                     )
                     # Listen briefly for retained messages
                     await asyncio.sleep(1.0)
                     unsubscribe()
-                except Exception as ex:  # pylint: disable=broad-except
+                except Exception as ex:  # noqa: BLE001
                     _LOGGER.warning("Failed to subscribe for MQTT discovery: %s", ex)
         else:
             # Check if user selected a discovered device
@@ -100,7 +107,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
             mqtt_username = user_input.get("mqtt_username", "").strip().upper()
             mac_address = user_input.get("mac_address", "").strip()
             mac_clean = clean_mac(mac_address)
-            formatted_mac = ":".join(mac_clean[i:i+2] for i in range(0, 12, 2))
+            formatted_mac = ":".join(mac_clean[i : i + 2] for i in range(0, 12, 2))
             name = user_input.get("name", "").strip() or f"Comet WiFi {formatted_mac}"
 
             # Validation
@@ -129,11 +136,15 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         if self._discovered:
             options = {
                 f"{dev_id}|{mac}": f"Comet WiFi {dev_id} (MAC: {mac})"
-                for mac, dev_id in self._discovered.items()  # noqa: E741
+                for mac, dev_id in self._discovered.items()
             }
             options["manual"] = "Configure manually"
-            default_opt = list(options.keys())[0] if len(self._discovered) == 1 else "manual"
-            schema_dict[vol.Optional("discovered_device", default=default_opt)] = vol.In(options)
+            default_opt = (
+                list(options.keys())[0] if len(self._discovered) == 1 else "manual"
+            )
+            schema_dict[vol.Optional("discovered_device", default=default_opt)] = (
+                vol.In(options)
+            )
 
         # Always add the manual fields (optional if dropdown used, otherwise required)
         schema_dict.update(
@@ -152,7 +163,9 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> CometWifiOptionsFlowHandler:
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> CometWifiOptionsFlowHandler:
         """Create the options flow."""
         return CometWifiOptionsFlowHandler()
 
@@ -160,7 +173,9 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
 class CometWifiOptionsFlowHandler(config_entries.OptionsFlow):
     """Handle options flow for Comet Wi-Fi."""
 
-    async def async_step_init(self, user_input: dict[str, str] | None = None) -> ConfigFlowResult:
+    async def async_step_init(
+        self, user_input: dict[str, str] | None = None
+    ) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
@@ -170,9 +185,9 @@ class CometWifiOptionsFlowHandler(config_entries.OptionsFlow):
             default_val = float(
                 self.config_entry.options.get(f"offset_{mac}", DEFAULT_MAC_OFFSETS[mac])
             )
-            schema[
-                vol.Optional(f"offset_{mac}", default=default_val)
-            ] = vol.All(vol.Coerce(float), vol.Range(min=-12.0, max=14.0))
+            schema[vol.Optional(f"offset_{mac}", default=default_val)] = vol.All(
+                vol.Coerce(float), vol.Range(min=-12.0, max=14.0)
+            )
 
         return self.async_show_form(
             step_id="init",

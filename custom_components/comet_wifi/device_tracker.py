@@ -1,9 +1,7 @@
 """Support for Eurotronic Comet Wi-Fi Device Tracker."""
 
-from __future__ import annotations
-
-import logging
 from datetime import datetime
+import logging
 
 from homeassistant.components.device_tracker import SourceType
 from homeassistant.components.device_tracker.config_entry import TrackerEntity
@@ -29,7 +27,9 @@ async def async_setup_entry(
     mac = config_entry.data["mac_address"]
     name = config_entry.data["name"]
 
-    async_add_entities([CometWifiDeviceTracker(hass, config_entry, mqtt_username, mac, name)])
+    async_add_entities(
+        [CometWifiDeviceTracker(hass, config_entry, mqtt_username, mac, name)]
+    )
 
 
 class CometWifiDeviceTracker(TrackerEntity):
@@ -96,19 +96,31 @@ class CometWifiDeviceTracker(TrackerEntity):
     async def async_added_to_hass(self) -> None:
         """Register tracker callback and periodic offline check."""
         # Register callback so the climate entity can signal activity
-        self.hass.data[DOMAIN].setdefault("tracker_callbacks", {})[self._unique_id] = self._update_last_seen
-        self.hass.data[DOMAIN].setdefault("tracker_offline_callbacks", {})[self._unique_id] = self._mark_offline
+        self.hass.data[DOMAIN].setdefault("tracker_callbacks", {})[self._unique_id] = (
+            self._update_last_seen
+        )
+        self.hass.data[DOMAIN].setdefault("tracker_offline_callbacks", {})[
+            self._unique_id
+        ] = self._mark_offline
 
         # Clean up the callback entries when this entity is removed so hass.data
         # doesn't retain stale references after unload
         def _remove_tracker_callback() -> None:
-            self.hass.data.get(DOMAIN, {}).get("tracker_callbacks", {}).pop(self._unique_id, None)
-            self.hass.data.get(DOMAIN, {}).get("tracker_offline_callbacks", {}).pop(self._unique_id, None)
+            self.hass.data.get(DOMAIN, {}).get("tracker_callbacks", {}).pop(
+                self._unique_id, None
+            )
+            self.hass.data.get(DOMAIN, {}).get("tracker_offline_callbacks", {}).pop(
+                self._unique_id, None
+            )
 
         self.async_on_remove(_remove_tracker_callback)
 
         # Start timer to check for offline timeouts periodically
-        self.async_on_remove(async_track_time_interval(self.hass, self._check_offline, OFFLINE_CHECK_INTERVAL))
+        self.async_on_remove(
+            async_track_time_interval(
+                self.hass, self._check_offline, OFFLINE_CHECK_INTERVAL
+            )
+        )
 
         # Set initial offline state
         self._is_online = False
@@ -128,7 +140,9 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._last_seen = dt_util.utcnow()
         if self._is_online:
             self._is_online = False
-            _LOGGER.warning("Eurotronic Comet WiFi (%s) reported COMM-LOSS", self._mqtt_username)
+            _LOGGER.warning(
+                "Eurotronic Comet WiFi (%s) reported COMM-LOSS", self._mqtt_username
+            )
         self.async_write_ha_state()
 
     @callback

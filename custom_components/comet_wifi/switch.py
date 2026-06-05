@@ -1,7 +1,5 @@
 """Support for Eurotronic Comet Wi-Fi Switch entities."""
 
-from __future__ import annotations
-
 import logging
 
 from homeassistant.components import mqtt
@@ -179,7 +177,9 @@ class CometWifiSwitch(SwitchEntity):
                 val = int(payload, 16)
                 is_set = bool(val & self._bitmask)
                 self._is_on = not is_set if self._invert else is_set
-                _LOGGER.debug("%s state updated via MQTT: %s", self._attr_name, self._is_on)
+                _LOGGER.debug(
+                    "%s state updated via MQTT: %s", self._attr_name, self._is_on
+                )
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid settings mask payload: %s", msg.payload)
@@ -192,42 +192,66 @@ class CometWifiSwitch(SwitchEntity):
             )
         )
 
-    async def async_turn_on(self, **kwargs: str | float | int | bool) -> None:
+    async def async_turn_on(self, **kwargs: str | float | bool) -> None:
         """Turn the switch on."""
         self._is_on = True
         if self.hass and self.entity_id:
             self.async_write_ha_state()
 
-        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
+        topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
+        )
         _LOGGER.info("Turning ON %s: %s", self._attr_name, self._on_payload)
         await async_publish_safe(
-            self.hass, topic, self._on_payload, qos=1, logger=_LOGGER,
+            self.hass,
+            topic,
+            self._on_payload,
+            qos=1,
+            logger=_LOGGER,
             description=f"switch {self._attr_name} on",
         )
 
         # Post-command settings sync
-        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+        )
         await async_publish_safe(
-            self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,
+            self.hass,
+            sync_topic,
+            f"#{SYNC_SETTINGS:08X}",
+            qos=1,
+            logger=_LOGGER,
             description=f"switch {self._attr_name} sync",
         )
 
-    async def async_turn_off(self, **kwargs: str | float | int | bool) -> None:
+    async def async_turn_off(self, **kwargs: str | float | bool) -> None:
         """Turn the switch off."""
         self._is_on = False
         if self.hass and self.entity_id:
             self.async_write_ha_state()
 
-        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
+        topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
+        )
         _LOGGER.info("Turning OFF %s: %s", self._attr_name, self._off_payload)
         await async_publish_safe(
-            self.hass, topic, self._off_payload, qos=1, logger=_LOGGER,
+            self.hass,
+            topic,
+            self._off_payload,
+            qos=1,
+            logger=_LOGGER,
             description=f"switch {self._attr_name} off",
         )
 
         # Post-command settings sync
-        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+        )
         await async_publish_safe(
-            self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,
+            self.hass,
+            sync_topic,
+            f"#{SYNC_SETTINGS:08X}",
+            qos=1,
+            logger=_LOGGER,
             description=f"switch {self._attr_name} sync",
         )

@@ -2,9 +2,9 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
 from comet_wifi.binary_sensor import CometWifiHolidaySensor
 from homeassistant.components.mqtt import ReceiveMessage
+import pytest
 
 
 @pytest.mark.asyncio
@@ -16,12 +16,16 @@ async def test_holiday_sensor() -> None:
 
     subscribe_callback = None
 
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.binary_sensor.mqtt.async_subscribe", side_effect=mock_subscribe):
+    with patch(
+        "comet_wifi.binary_sensor.mqtt.async_subscribe", side_effect=mock_subscribe
+    ):
         await sensor.async_added_to_hass()
 
     # Happy Path: Active holiday mode

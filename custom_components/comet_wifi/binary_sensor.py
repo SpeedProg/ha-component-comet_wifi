@@ -1,7 +1,5 @@
 """Support for Eurotronic Comet Wi-Fi Binary Sensor entities."""
 
-from __future__ import annotations
-
 import logging
 
 from homeassistant.components import mqtt
@@ -118,7 +116,9 @@ class CometWifiHolidaySensor(BinarySensorEntity):
                         "target_temperature": temp,
                     }
                 except ValueError:
-                    _LOGGER.error("Invalid holiday configuration payload: %s", msg.payload)
+                    _LOGGER.error(
+                        "Invalid holiday configuration payload: %s", msg.payload
+                    )
             else:
                 self._is_on = False
                 self._attributes = {}

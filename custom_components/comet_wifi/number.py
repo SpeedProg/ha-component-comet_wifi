@@ -1,7 +1,5 @@
 """Support for Eurotronic Comet Wi-Fi Number entities."""
 
-from __future__ import annotations
-
 import logging
 
 from homeassistant.components import mqtt
@@ -134,15 +132,30 @@ class CometWifiTempOffset(NumberEntity):
             val_int += 256
         payload = f"#{val_int:02X}"
 
-        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TEMP_OFFSET)
+        topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TEMP_OFFSET
+        )
         _LOGGER.info("Setting temperature offset on %s: %s", topic, payload)
-        await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="temp_offset command")
+        await async_publish_safe(
+            self.hass,
+            topic,
+            payload,
+            qos=1,
+            logger=_LOGGER,
+            description="temp_offset command",
+        )
 
         # Use SYNC_OFFSET for setting commands
-        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+        )
         await async_publish_safe(
-            self.hass, sync_topic, f"#{SYNC_OFFSET:08X}", qos=1,
-            logger=_LOGGER, description="temp_offset sync",
+            self.hass,
+            sync_topic,
+            f"#{SYNC_OFFSET:08X}",
+            qos=1,
+            logger=_LOGGER,
+            description="temp_offset sync",
         )
 
 
@@ -180,7 +193,9 @@ class CometWifiWindowDuration(NumberEntity):
         self._native_value: float | None = None
         # Cache the last-seen sensitivity byte to include it when writing duration.
         # Defaults to SENSITIVITY_MIDDLE so writes are safe before a telemetry message arrives.
-        self._sensitivity_byte: str = REVERSE_SENSITIVITY_MAP.get(DEFAULT_SENSITIVITY, SENSITIVITY_MIDDLE)
+        self._sensitivity_byte: str = REVERSE_SENSITIVITY_MAP.get(
+            DEFAULT_SENSITIVITY, SENSITIVITY_MIDDLE
+        )
 
     @property
     def unique_id(self) -> str:
@@ -218,7 +233,9 @@ class CometWifiWindowDuration(NumberEntity):
                     )
                     self.async_write_ha_state()
                 except ValueError:
-                    _LOGGER.error("Invalid window config duration payload: %s", msg.payload)
+                    _LOGGER.error(
+                        "Invalid window config duration payload: %s", msg.payload
+                    )
 
         self.async_on_remove(
             await mqtt.async_subscribe(
@@ -235,16 +252,28 @@ class CometWifiWindowDuration(NumberEntity):
         # Use cached sensitivity byte — avoids magic entity-ID lookup on sibling entity
         payload = f"#{self._sensitivity_byte}{dur_byte}"
 
-        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG)
+        topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG
+        )
         _LOGGER.info("Setting window open duration on %s: %s", topic, payload)
         await async_publish_safe(
-            self.hass, topic, payload, qos=1, logger=_LOGGER,
+            self.hass,
+            topic,
+            payload,
+            qos=1,
+            logger=_LOGGER,
             description="window_duration command",
         )
 
         # Use SYNC_WINDOW_CONFIG for setting commands
-        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+        )
         await async_publish_safe(
-            self.hass, sync_topic, f"#{SYNC_WINDOW_CONFIG:08X}", qos=1,
-            logger=_LOGGER, description="window_duration sync",
+            self.hass,
+            sync_topic,
+            f"#{SYNC_WINDOW_CONFIG:08X}",
+            qos=1,
+            logger=_LOGGER,
+            description="window_duration sync",
         )

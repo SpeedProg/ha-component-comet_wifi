@@ -1,7 +1,5 @@
 """Support for Eurotronic Comet Wi-Fi Climate entity."""
 
-from __future__ import annotations
-
 import logging
 from typing import Any
 
@@ -71,8 +69,12 @@ async def async_setup_entry(
 class CometWifiClimate(ClimateEntity):
     """Representation of a Eurotronic Comet Wi-Fi Thermostat."""
 
-    _attr_has_entity_name = False  # Entity manages its own full name via the `name` property
-    _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
+    _attr_has_entity_name = (
+        False  # Entity manages its own full name via the `name` property
+    )
+    _attr_supported_features = (
+        ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
+    )
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = MIN_TEMP
     _attr_max_temp = MAX_TEMP
@@ -102,7 +104,9 @@ class CometWifiClimate(ClimateEntity):
         # Telemetry debugging and schedules state
         self._raw_payloads: dict[str, str] = {}
         # Each day maps to a list of {time: "HH:MM", temperature: float}
-        self._schedules: dict[str, list[dict[str, str | float]]] = {day: [] for day in DAYS_OF_WEEK}
+        self._schedules: dict[str, list[dict[str, str | float]]] = {
+            day: [] for day in DAYS_OF_WEEK
+        }
         self._holiday_entity_id: str | None = None
 
     @property
@@ -147,7 +151,11 @@ class CometWifiClimate(ClimateEntity):
         """Return active HVAC action."""
         if self.hvac_mode == HVACMode.OFF:
             return HVACAction.OFF
-        if self._target_temp is not None and self._current_temp is not None and self._target_temp > self._current_temp:
+        if (
+            self._target_temp is not None
+            and self._current_temp is not None
+            and self._target_temp > self._current_temp
+        ):
             return HVACAction.HEATING
         return HVACAction.IDLE
 
@@ -168,7 +176,9 @@ class CometWifiClimate(ClimateEntity):
         if not self._holiday_entity_id:
             registry = er.async_get(self.hass)
             target_uid = f"{self._mac}_holiday"
-            entity_id = registry.async_get_entity_id("binary_sensor", DOMAIN, target_uid)
+            entity_id = registry.async_get_entity_id(
+                "binary_sensor", DOMAIN, target_uid
+            )
             if entity_id:
                 self._holiday_entity_id = entity_id
 
@@ -205,9 +215,15 @@ class CometWifiClimate(ClimateEntity):
                 elif suffix == TOPIC_OPERATING_MODE:
                     try:
                         val = int(payload_str, 16)
-                        KNOWN_BITS = VAL_MODE_CALIBRATION_BITS | VAL_MODE_KEYLOCK_ACTIVE | VAL_MODE_WINDOW_OPEN
-                        if val & ~KNOWN_BITS:
-                            _LOGGER.warning("Unknown operating mode on BD: %s", payload_str)
+                        known_bits = (
+                            VAL_MODE_CALIBRATION_BITS
+                            | VAL_MODE_KEYLOCK_ACTIVE
+                            | VAL_MODE_WINDOW_OPEN
+                        )
+                        if val & ~known_bits:
+                            _LOGGER.warning(
+                                "Unknown operating mode on BD: %s", payload_str
+                            )
                         elif val & VAL_MODE_CALIBRATION_BITS:
                             self._preset_mode = PRESET_CALIBRATION
                         elif val & VAL_MODE_WINDOW_OPEN:
@@ -226,7 +242,10 @@ class CometWifiClimate(ClimateEntity):
                     offline_cbs = hass_data.get("tracker_offline_callbacks", {})
                     if self._unique_id in offline_cbs:
                         offline_cbs[self._unique_id]()
-                elif "tracker_callbacks" in hass_data and self._unique_id in hass_data["tracker_callbacks"]:
+                elif (
+                    "tracker_callbacks" in hass_data
+                    and self._unique_id in hass_data["tracker_callbacks"]
+                ):
                     hass_data["tracker_callbacks"][self._unique_id]()
 
                 self.async_write_ha_state()
@@ -250,7 +269,7 @@ class CometWifiClimate(ClimateEntity):
         # Split into 2-byte chunk pairs (4 hex characters each)
         setpoints: list[dict[str, str | float]] = []
         for i in range(0, len(hex_data), 4):
-            chunk = hex_data[i : i + 4]  # noqa: E203
+            chunk = hex_data[i : i + 4]
             if len(chunk) < 4:
                 continue
             try:
@@ -283,7 +302,7 @@ class CometWifiClimate(ClimateEntity):
             key=lambda s: int(str(s["time"])[:2]) * 60 + int(str(s["time"])[3:]),
         )
 
-    async def async_set_temperature(self, **kwargs: str | float | int | bool) -> None:
+    async def async_set_temperature(self, **kwargs: str | float | bool) -> None:
         """Set new target temperature."""
         if (temp := kwargs.get(ATTR_TEMPERATURE)) is None:
             return
@@ -300,15 +319,30 @@ class CometWifiClimate(ClimateEntity):
         temp_val = int(temp * 2.0)
         payload = f"#{temp_val:02X}"
 
-        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TARGET_TEMP)
+        topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TARGET_TEMP
+        )
         _LOGGER.info("Setting target temperature on %s: %s", topic, payload)
-        await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="target_temp command")
+        await async_publish_safe(
+            self.hass,
+            topic,
+            payload,
+            qos=1,
+            logger=_LOGGER,
+            description="target_temp command",
+        )
 
         # Trigger sync request
-        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+        )
         await async_publish_safe(
-            self.hass, sync_topic, f"#{SYNC_TEMP_MODE:08X}", qos=1,
-            logger=_LOGGER, description="target_temp sync",
+            self.hass,
+            sync_topic,
+            f"#{SYNC_TEMP_MODE:08X}",
+            qos=1,
+            logger=_LOGGER,
+            description="target_temp sync",
         )
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
@@ -334,12 +368,27 @@ class CometWifiClimate(ClimateEntity):
             _LOGGER.warning("Unknown preset mode: %s", preset_mode)
             return
 
-        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_OPERATING_MODE)
+        topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_OPERATING_MODE
+        )
         _LOGGER.info("Setting operating mode preset on %s: %s", topic, payload)
-        await async_publish_safe(self.hass, topic, payload, qos=1, logger=_LOGGER, description="preset_mode command")
-
-        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
         await async_publish_safe(
-            self.hass, sync_topic, f"#{SYNC_TEMP_MODE:08X}", qos=1,
-            logger=_LOGGER, description="preset_mode sync",
+            self.hass,
+            topic,
+            payload,
+            qos=1,
+            logger=_LOGGER,
+            description="preset_mode command",
+        )
+
+        sync_topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+        )
+        await async_publish_safe(
+            self.hass,
+            sync_topic,
+            f"#{SYNC_TEMP_MODE:08X}",
+            qos=1,
+            logger=_LOGGER,
+            description="preset_mode sync",
         )

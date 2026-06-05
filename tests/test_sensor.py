@@ -4,7 +4,6 @@ from datetime import datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import pytest
 from comet_wifi.sensor import (
     CometWifiAPSecurity,
     CometWifiBatterySensor,
@@ -15,6 +14,7 @@ from comet_wifi.sensor import (
     CometWifiWifiMac,
 )
 from homeassistant.components.mqtt import ReceiveMessage
+import pytest
 
 
 @pytest.mark.asyncio
@@ -33,7 +33,9 @@ async def test_operating_mode_sensor_states() -> None:
 
     subscribe_callback = None
 
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()
@@ -127,7 +129,9 @@ async def test_battery_sensor() -> None:
 
     subscribe_callback = None
 
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()
@@ -199,7 +203,10 @@ async def test_device_clock_sensor() -> None:
     sensor = CometWifiDeviceClock(hass, entry, "test_device", "001122334455", "Test")
 
     subscribe_callback: Any = None
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()
@@ -242,7 +249,10 @@ async def test_local_ip_sensor() -> None:
     sensor = CometWifiLocalIP(hass, entry, "test_device", "001122334455", "Test")
 
     subscribe_callback: Any = None
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()
@@ -273,7 +283,9 @@ async def test_firmware_name_sensor() -> None:
 
     subscribe_callback: Any = None
 
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()
@@ -303,7 +315,9 @@ async def test_wifi_mac_sensor() -> None:
 
     subscribe_callback: Any = None
 
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()
@@ -333,7 +347,9 @@ async def test_ap_security_sensor() -> None:
 
     subscribe_callback: Any = None
 
-    async def mock_subscribe(hass_obj: MagicMock, topic: str, callback_func: MagicMock) -> MagicMock:
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
         nonlocal subscribe_callback
         subscribe_callback = callback_func
         return MagicMock()

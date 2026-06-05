@@ -1,13 +1,10 @@
 """The Eurotronic Comet Wi-Fi integration."""
 
-from __future__ import annotations
-
 import asyncio
-import logging
 from datetime import timedelta
+import logging
 from pathlib import Path  # stdlib — must precede third-party imports (PEP 8 / isort)
 
-import voluptuous as vol
 from homeassistant.components import mqtt
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
@@ -15,12 +12,15 @@ from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
+import voluptuous as vol
 
 from .const import (
     BROADCAST_MAC,
@@ -41,6 +41,7 @@ from .const import (
     SUB_SLOT_MINUTES,
     SUB_SLOT_SHIFT,
     SYNC_ALL,
+    TOPIC_COMM_TEST,
     TOPIC_FIRMWARE_VERSION,
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
@@ -64,12 +65,16 @@ async def _do_comm_test_reflect(
     hass: HomeAssistant, mqtt_username: str, mac: str, key: tuple[str, str]
 ) -> None:
     try:
-        reflect_topic = f"02/{mqtt_username}/{mac}/{NAMESPACE_SET}/XX"
-        _LOGGER.debug("Reflecting COMM-TEST for %s/%s on %s", mqtt_username, mac, reflect_topic)
+        reflect_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_COMM_TEST)
+        _LOGGER.debug(
+            "Reflecting COMM-TEST for %s/%s on %s", mqtt_username, mac, reflect_topic
+        )
         await mqtt.async_publish(hass, reflect_topic, "#COMM-TEST", qos=2)
         _LOGGER.debug("COMM-TEST reflection succeeded for %s/%s", mqtt_username, mac)
-    except Exception as ex:
-        _LOGGER.error("COMM-TEST reflection failed for %s/%s: %s", mqtt_username, mac, ex)
+    except Exception as ex:  # noqa: BLE001
+        _LOGGER.error(
+            "COMM-TEST reflection failed for %s/%s: %s", mqtt_username, mac, ex
+        )
     finally:
         _COMM_TEST_IN_PROGRESS.discard(key)
 
@@ -78,10 +83,16 @@ async def _do_comm_test_refresh(
     hass: HomeAssistant, mqtt_username: str, mac: str
 ) -> None:
     await asyncio.sleep(_COMM_TEST_REFRESH_DELAY_SECONDS)
-    _LOGGER.debug("Sending SYNC_ALL refresh for %s/%s after COMM-TEST", mqtt_username, mac)
+    _LOGGER.debug(
+        "Sending SYNC_ALL refresh for %s/%s after COMM-TEST", mqtt_username, mac
+    )
     sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
     await async_publish_safe(
-        hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1, logger=_LOGGER,
+        hass,
+        sync_topic,
+        f"#{SYNC_ALL:08X}",
+        qos=1,
+        logger=_LOGGER,
         description="COMM-TEST refresh",
     )
 
@@ -136,7 +147,9 @@ SET_HOLIDAY_SCHEMA = vol.Schema(
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("start_date"): cv.date,
         vol.Required("end_date"): cv.date,
-        vol.Required("temperature"): vol.All(vol.Coerce(float), vol.Range(min=7.5, max=28.5)),
+        vol.Required("temperature"): vol.All(
+            vol.Coerce(float), vol.Range(min=7.5, max=28.5)
+        ),
     }
 )
 
@@ -178,13 +191,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                     )
 
     # Subscribe to discovery wildcard
-    await mqtt.async_subscribe(hass, DISCOVERY_TOPIC_WILDCARD, async_handle_discovery_message)
+    await mqtt.async_subscribe(
+        hass, DISCOVERY_TOPIC_WILDCARD, async_handle_discovery_message
+    )
 
     # Periodic Time Sync Broadcast task
     async def async_send_time_sync(now=None):
         # Read per-MAC offsets from shared hass.data.
         # Time sync is a global broadcast; each Sub-ID topic gets its own timestamp.
-        mac_offsets = hass.data.get(DOMAIN, {}).get(_HASS_KEY_MAC_OFFSETS, DEFAULT_MAC_OFFSETS)
+        mac_offsets = hass.data.get(DOMAIN, {}).get(
+            _HASS_KEY_MAC_OFFSETS, DEFAULT_MAC_OFFSETS
+        )
         _LOGGER.debug("Broadcasting time sync with per-MAC offsets: %s", mac_offsets)
         for mac in BROADCAST_TIME_MACS:
             offset = mac_offsets.get(mac, 0.0)
@@ -192,8 +209,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             payload = f"#{current_time.strftime('%y.%m.%d-%H:%M')}"
             topic = BROADCAST_TIME_TOPIC_TEMPLATE.format(mac=mac)
             await async_publish_safe(
-                hass, topic, payload, qos=1, logger=_LOGGER,
-                description=f"time sync broadcast to {mac}", retain=False,
+                hass,
+                topic,
+                payload,
+                qos=1,
+                logger=_LOGGER,
+                description=f"time sync broadcast to {mac}",
+                retain=False,
             )
 
     # Expose for testability — tests can invoke this directly instead of
@@ -271,8 +293,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             device = device_registry.async_get_device(identifiers={(DOMAIN, f"{mac}")})
             if device:
                 device_registry.async_update_device(device.id, sw_version=val)
-        except Exception as ex:
-            _LOGGER.error("Failed to decode firmware version payload %s: %s", payload, ex)
+        except Exception as ex:  # noqa: BLE001
+            _LOGGER.error(
+                "Failed to decode firmware version payload %s: %s", payload, ex
+            )
 
     entry.async_on_unload(
         await mqtt.async_subscribe(
@@ -300,10 +324,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 guard_active = key in _COMM_TEST_IN_PROGRESS
                 _LOGGER.debug(
                     "COMM-TEST handler: topic=%s, payload='%s', device=%s/%s, guard_active=%s",
-                    msg.topic, payload, mqtt_username, mac, guard_active,
+                    msg.topic,
+                    payload,
+                    mqtt_username,
+                    mac,
+                    guard_active,
                 )
                 if payload == "COMM-TEST" and not guard_active:
-                    _LOGGER.debug("COMM-TEST handler: spawning reflection for %s/%s", mqtt_username, mac)
+                    _LOGGER.debug(
+                        "COMM-TEST handler: spawning reflection for %s/%s",
+                        mqtt_username,
+                        mac,
+                    )
                     _COMM_TEST_IN_PROGRESS.add(key)
                     hass.async_create_background_task(
                         _do_comm_test_reflect(hass, mqtt_username, mac, key),
@@ -314,7 +346,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                         name=f"{DOMAIN}_comm_test_refresh_{mqtt_username}_{mac}",
                     )
 
-        remove_sub = await mqtt.async_subscribe(hass, "02/+/+/S/XX", async_comm_test_reflect)
+        remove_sub = await mqtt.async_subscribe(
+            hass, f"02/+/+/{NAMESPACE_SET}/{TOPIC_COMM_TEST}", async_comm_test_reflect
+        )
         entry.async_on_unload(remove_sub)
         _LOGGER.info("COMM-TEST reflector subscribed to 02/+/+/S/XX")
 
@@ -322,7 +356,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def _encode_day_schedule(day_name: str, setpoints: list) -> str:
         """Encode a single day's schedule into a hex payload string."""
         day_index = DAYS_OF_WEEK.index(day_name.lower())
-        sorted_setpoints = sorted(setpoints, key=lambda s: s["time"].hour * 60 + s["time"].minute)
+        sorted_setpoints = sorted(
+            setpoints, key=lambda s: s["time"].hour * 60 + s["time"].minute
+        )
         hex_payload = ""
         for s in sorted_setpoints:
             t = s["time"]
@@ -333,7 +369,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     f"Schedule time {t.strftime('%H:%M')} has unsupported minute value; "
                     f"must be a multiple of {SUB_SLOT_MINUTES} (i.e. :00, :10, :20, :30, :40, :50)"
                 )
-            time_byte = (day_index * SLOTS_PER_DAY) + (total_minutes // SLOT_DURATION_MINUTES)
+            time_byte = (day_index * SLOTS_PER_DAY) + (
+                total_minutes // SLOT_DURATION_MINUTES
+            )
             sub_slot = (total_minutes % SLOT_DURATION_MINUTES) // SUB_SLOT_MINUTES
             temp_byte = (sub_slot << SUB_SLOT_SHIFT) | int(temp * 2.0)
             hex_payload += f"{time_byte:02X}{temp_byte:02X}"
@@ -352,7 +390,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             days = [day]
 
         if len(setpoints) > MAX_SCHEDULE_SETPOINTS_PER_DAY:
-            raise vol.Invalid(f"At most {MAX_SCHEDULE_SETPOINTS_PER_DAY} setpoints per day.")
+            raise vol.Invalid(
+                f"At most {MAX_SCHEDULE_SETPOINTS_PER_DAY} setpoints per day."
+            )
 
         mqtt_username, mac = _async_get_device_info(hass, entity_id)
 
@@ -361,18 +401,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             day_index = DAYS_OF_WEEK.index(day_name)
             hex_payload = _encode_day_schedule(day_name, setpoints)
 
-            topic = make_topic(mqtt_username, mac, NAMESPACE_SET, SCHEDULE_TOPICS[day_index])
+            topic = make_topic(
+                mqtt_username, mac, NAMESPACE_SET, SCHEDULE_TOPICS[day_index]
+            )
             full_payload = f"#{hex_payload}"
             _LOGGER.info("Publishing schedule to %s: %s", topic, full_payload)
             await async_publish_safe(
-                hass, topic, full_payload, qos=1, logger=_LOGGER,
+                hass,
+                topic,
+                full_payload,
+                qos=1,
+                logger=_LOGGER,
                 description=f"set_schedule {day_name}",
             )
 
             sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
             schedule_mask = 0x00010000 << day_index
             await async_publish_safe(
-                hass, sync_topic, f"#{schedule_mask:08X}", qos=1, logger=_LOGGER,
+                hass,
+                sync_topic,
+                f"#{schedule_mask:08X}",
+                qos=1,
+                logger=_LOGGER,
                 description=f"set_schedule sync {day_name}",
             )
 
@@ -385,7 +435,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
         _LOGGER.info("Forcing refresh on device %s", mqtt_username)
         await async_publish_safe(
-            hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1, logger=_LOGGER,
+            hass,
+            sync_topic,
+            f"#{SYNC_ALL:08X}",
+            qos=1,
+            logger=_LOGGER,
             description="force_refresh",
         )
 
@@ -402,7 +456,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             payload = f"#{payload}"
 
         _LOGGER.info("Sending raw command to %s: %s", topic, payload)
-        await async_publish_safe(hass, topic, payload, qos=1, logger=_LOGGER, description="send_raw_command")
+        await async_publish_safe(
+            hass, topic, payload, qos=1, logger=_LOGGER, description="send_raw_command"
+        )
 
     async def handle_set_holiday(call: ServiceCall):
         """Set holiday mode for the device."""
@@ -426,11 +482,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         full_payload = f"#{hex_payload}"
 
         _LOGGER.info("Publishing holiday to %s: %s", topic, full_payload)
-        await async_publish_safe(hass, topic, full_payload, qos=1, logger=_LOGGER, description="set_holiday command")
+        await async_publish_safe(
+            hass,
+            topic,
+            full_payload,
+            qos=1,
+            logger=_LOGGER,
+            description="set_holiday command",
+        )
 
         # Trigger sync request for holiday config (0x80000000)
         sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
-        await async_publish_safe(hass, sync_topic, "#80000000", qos=1, logger=_LOGGER, description="set_holiday sync")
+        await async_publish_safe(
+            hass,
+            sync_topic,
+            "#80000000",
+            qos=1,
+            logger=_LOGGER,
+            description="set_holiday sync",
+        )
 
     async def handle_clear_holiday(call: ServiceCall):
         """Clear holiday mode for the device."""
@@ -441,30 +511,55 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
         _LOGGER.info("Clearing holiday on topic %s", topic)
         await async_publish_safe(
-            hass, topic, PAYLOAD_CLEAR_HOLIDAY, qos=1, logger=_LOGGER,
+            hass,
+            topic,
+            PAYLOAD_CLEAR_HOLIDAY,
+            qos=1,
+            logger=_LOGGER,
             description="clear_holiday command",
         )
 
         # Trigger sync request for holiday config (0x80000000)
         sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
-        await async_publish_safe(hass, sync_topic, "#80000000", qos=1, logger=_LOGGER, description="clear_holiday sync")
+        await async_publish_safe(
+            hass,
+            sync_topic,
+            "#80000000",
+            qos=1,
+            logger=_LOGGER,
+            description="clear_holiday sync",
+        )
 
     # Register services in Home Assistant
     if not hass.services.has_service(DOMAIN, "set_schedule"):
-        hass.services.async_register(DOMAIN, "set_schedule", handle_set_schedule, schema=SET_SCHEDULE_SCHEMA)
+        hass.services.async_register(
+            DOMAIN, "set_schedule", handle_set_schedule, schema=SET_SCHEDULE_SCHEMA
+        )
     if not hass.services.has_service(DOMAIN, "force_refresh"):
-        hass.services.async_register(DOMAIN, "force_refresh", handle_force_refresh, schema=FORCE_REFRESH_SCHEMA)
+        hass.services.async_register(
+            DOMAIN, "force_refresh", handle_force_refresh, schema=FORCE_REFRESH_SCHEMA
+        )
     if not hass.services.has_service(DOMAIN, "send_raw_command"):
-        hass.services.async_register(DOMAIN, "send_raw_command", handle_send_raw, schema=SEND_RAW_SCHEMA)
+        hass.services.async_register(
+            DOMAIN, "send_raw_command", handle_send_raw, schema=SEND_RAW_SCHEMA
+        )
     if not hass.services.has_service(DOMAIN, "set_holiday"):
-        hass.services.async_register(DOMAIN, "set_holiday", handle_set_holiday, schema=SET_HOLIDAY_SCHEMA)
+        hass.services.async_register(
+            DOMAIN, "set_holiday", handle_set_holiday, schema=SET_HOLIDAY_SCHEMA
+        )
     if not hass.services.has_service(DOMAIN, "clear_holiday"):
-        hass.services.async_register(DOMAIN, "clear_holiday", handle_clear_holiday, schema=CLEAR_HOLIDAY_SCHEMA)
+        hass.services.async_register(
+            DOMAIN, "clear_holiday", handle_clear_holiday, schema=CLEAR_HOLIDAY_SCHEMA
+        )
 
     # Send startup force refresh to populate status immediately
     sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
     await async_publish_safe(
-        hass, sync_topic, f"#{SYNC_ALL:08X}", qos=1, logger=_LOGGER,
+        hass,
+        sync_topic,
+        f"#{SYNC_ALL:08X}",
+        qos=1,
+        logger=_LOGGER,
         description="startup SYNC_ALL",
     )
 
@@ -484,7 +579,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not hass.config_entries.async_entries(DOMAIN):
             # Remove services when the last config entry is removed so they are not
             # left dangling with no backing device.
-            for service_name in ("set_schedule", "force_refresh", "send_raw_command", "set_holiday", "clear_holiday"):
+            for service_name in (
+                "set_schedule",
+                "force_refresh",
+                "send_raw_command",
+                "set_holiday",
+                "clear_holiday",
+            ):
                 hass.services.async_remove(DOMAIN, service_name)
             # Reset the one-shot guard so a future entry can recreate the reflector
             hass.data[DOMAIN].pop("_comm_test_reflector_active", None)

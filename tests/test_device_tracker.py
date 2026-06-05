@@ -3,10 +3,10 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
-import pytest
 from comet_wifi.const import DOMAIN, OFFLINE_TIMEOUT
 from comet_wifi.device_tracker import CometWifiDeviceTracker
 from homeassistant.components.device_tracker import SourceType
+import pytest
 
 
 @pytest.mark.asyncio
@@ -15,7 +15,9 @@ async def test_device_tracker_attributes() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     assert tracker.name == "Connectivity"
     assert tracker.unique_id == "001122334455_tracker"
@@ -31,7 +33,9 @@ async def test_device_tracker_update_last_seen() -> None:
     hass.data = {}
     entry = MagicMock()
 
-    tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     with patch.object(tracker, "async_write_ha_state") as mock_write_state:
         tracker._update_last_seen()
@@ -48,7 +52,9 @@ async def test_device_tracker_mark_offline() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     # Start online
     tracker._is_online = True
@@ -67,7 +73,9 @@ async def test_device_tracker_mark_offline_idempotent() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     with patch.object(tracker, "async_write_ha_state") as mock_write_state:
         tracker._mark_offline()
@@ -83,7 +91,9 @@ async def test_device_tracker_check_offline_no_last_seen() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     with patch.object(tracker, "async_write_ha_state") as mock_write_state:
         tracker._check_offline(MagicMock())
@@ -98,7 +108,9 @@ async def test_device_tracker_check_offline_recent_seen() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     now = datetime.now(UTC)
     tracker._is_online = True
@@ -120,7 +132,9 @@ async def test_device_tracker_check_offline_timed_out() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     now = datetime.now(UTC)
     tracker._is_online = True
@@ -144,7 +158,9 @@ async def test_device_tracker_register_callbacks() -> None:
 
     entry = MagicMock()
 
-    tracker = CometWifiDeviceTracker(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     # Track removal callbacks registered via async_on_remove
     removed_callbacks = []
@@ -154,15 +170,25 @@ async def test_device_tracker_register_callbacks() -> None:
 
     tracker.async_on_remove = track_remove
 
-    with patch("comet_wifi.device_tracker.async_track_time_interval", return_value=lambda: None):
+    with patch(
+        "comet_wifi.device_tracker.async_track_time_interval", return_value=lambda: None
+    ):
         await tracker.async_added_to_hass()
 
     # Verify callbacks registered
-    assert hass.data[DOMAIN]["tracker_callbacks"]["001122334455"] == tracker._update_last_seen
-    assert hass.data[DOMAIN]["tracker_offline_callbacks"]["001122334455"] == tracker._mark_offline
+    assert (
+        hass.data[DOMAIN]["tracker_callbacks"]["001122334455"]
+        == tracker._update_last_seen
+    )
+    assert (
+        hass.data[DOMAIN]["tracker_offline_callbacks"]["001122334455"]
+        == tracker._mark_offline
+    )
 
     # Verify removal callbacks clean up
-    assert len(removed_callbacks) == 2  # _remove_tracker_callback + async_track_time_interval cleanup
+    assert (
+        len(removed_callbacks) == 2
+    )  # _remove_tracker_callback + async_track_time_interval cleanup
     # Run the tracker callback removal
     removed_callbacks[0]()
     assert "001122334455" not in hass.data[DOMAIN]["tracker_callbacks"]

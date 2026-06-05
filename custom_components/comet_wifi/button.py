@@ -1,7 +1,5 @@
 """Support for Eurotronic Comet Wi-Fi Button entities."""
 
-from __future__ import annotations
-
 import logging
 
 from homeassistant.components.button import ButtonEntity
@@ -10,13 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import (
-    DOMAIN,
-    NAMESPACE_SET,
-    SYNC_SETTINGS,
-    TOPIC_SETTINGS_MASK,
-    TOPIC_SYNC,
-)
+from .const import DOMAIN, NAMESPACE_SET, SYNC_SETTINGS, TOPIC_SETTINGS_MASK, TOPIC_SYNC
 from .helpers import async_publish_safe, make_topic
 
 _LOGGER = logging.getLogger(__name__)
@@ -83,17 +75,29 @@ class CometWifiClearScheduleButton(ButtonEntity):
 
     async def async_press(self) -> None:
         """Clear all heating schedules from device memory."""
-        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK)
+        topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
+        )
         _LOGGER.info("Clearing all heating schedules: %s", PAYLOAD_CLEAR_SCHEDULE)
         await async_publish_safe(
-            self.hass, topic, PAYLOAD_CLEAR_SCHEDULE, qos=1, logger=_LOGGER,
+            self.hass,
+            topic,
+            PAYLOAD_CLEAR_SCHEDULE,
+            qos=1,
+            logger=_LOGGER,
             description="clear_schedule command",
         )
 
         # Post-command settings sync
-        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        sync_topic = make_topic(
+            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+        )
         _LOGGER.debug("Schedule clear sync sent to %s", sync_topic)
         await async_publish_safe(
-            self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, logger=_LOGGER,
+            self.hass,
+            sync_topic,
+            f"#{SYNC_SETTINGS:08X}",
+            qos=1,
+            logger=_LOGGER,
             description="clear_schedule sync",
         )

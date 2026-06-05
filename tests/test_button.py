@@ -2,9 +2,9 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from comet_wifi.button import CometWifiClearScheduleButton
 from comet_wifi.const import SYNC_SETTINGS
+import pytest
 
 
 @pytest.mark.asyncio
@@ -13,7 +13,9 @@ async def test_clear_schedule_button_name_and_id() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    button = CometWifiClearScheduleButton(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    button = CometWifiClearScheduleButton(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     assert button.name == "Clear Heating Schedules"
     assert button.unique_id == "001122334455_clear_schedule"
@@ -26,9 +28,13 @@ async def test_clear_schedule_button_press_publishes_correct_payloads() -> None:
     hass = MagicMock()
     entry = MagicMock()
 
-    button = CometWifiClearScheduleButton(hass, entry, "test_device", "001122334455", "Test Thermostat")
+    button = CometWifiClearScheduleButton(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
-    with patch("comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock) as mock_publish:
+    with patch(
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
         await button.async_press()
 
         # Verify delete mask published to A3

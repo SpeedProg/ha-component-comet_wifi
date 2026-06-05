@@ -1,13 +1,13 @@
 """Tests for the Eurotronic Comet Wi-Fi Climate entity and its device tracker integration."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from comet_wifi import async_setup
 from comet_wifi.climate import CometWifiClimate
 from comet_wifi.const import DOMAIN
 from homeassistant.components.mqtt import ReceiveMessage
+import pytest
 
 
 @pytest.mark.asyncio
@@ -19,13 +19,7 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
     # Setup the tracker_callbacks dictionary in hass.data
     tracker_callback_mock = MagicMock()
     unique_id = "001122334455"
-    hass.data = {
-        DOMAIN: {
-            "tracker_callbacks": {
-                unique_id: tracker_callback_mock
-            }
-        }
-    }
+    hass.data = {DOMAIN: {"tracker_callbacks": {unique_id: tracker_callback_mock}}}
 
     # Instantiate CometWifiClimate
     climate = CometWifiClimate(
@@ -37,7 +31,9 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
     climate.hass = hass
 
     # Mock async_subscribe
-    with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
+    with patch(
+        "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
+    ) as mock_subscribe:
         await climate.async_added_to_hass()
 
         # Find the wildcard subscription callback
@@ -82,7 +78,9 @@ async def test_device_tracker_callback_not_registered() -> None:
     )
     climate.hass = hass
 
-    with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
+    with patch(
+        "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
+    ) as mock_subscribe:
         await climate.async_added_to_hass()
 
         wildcard_callback = None
@@ -125,10 +123,14 @@ async def test_schedule_decoding_weekdays() -> None:
 
     with patch("homeassistant.helpers.entity_registry.async_get") as mock_er_get:
         mock_er_get.return_value.async_get_entity_id.return_value = None
-        with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
+        with patch(
+            "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
+        ) as mock_subscribe:
             await climate.async_added_to_hass()
             wildcard_callback = [
-                c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/+/001122334455/+/#"
+                c[0][2]
+                for c in mock_subscribe.call_args_list
+                if c[0][1] == "02/+/001122334455/+/#"
             ][0]
 
             # Monday payload: #07A41838
@@ -174,10 +176,14 @@ async def test_schedule_decoding_weekends() -> None:
 
     with patch("homeassistant.helpers.entity_registry.async_get") as mock_er_get:
         mock_er_get.return_value.async_get_entity_id.return_value = None
-        with patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe:
+        with patch(
+            "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
+        ) as mock_subscribe:
             await climate.async_added_to_hass()
             wildcard_callback = [
-                c[0][2] for c in mock_subscribe.call_args_list if c[0][1] == "02/+/001122334455/+/#"
+                c[0][2]
+                for c in mock_subscribe.call_args_list
+                if c[0][1] == "02/+/001122334455/+/#"
             ][0]
 
             msg = ReceiveMessage(
@@ -222,8 +228,10 @@ async def test_time_sync_broadcast_utc() -> None:
     entry.options = {"time_sync_mode": "utc"}
     hass.config_entries.async_entries = MagicMock(return_value=[entry])
 
-    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish, \
-         patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock):
+    with (
+        patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish,
+        patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock),
+    ):
         # Perform setup which triggers the initial broadcast task
         await async_setup(hass, {})
 
@@ -264,15 +272,16 @@ async def test_time_sync_broadcast_utc_12() -> None:
     entry.options = {"time_sync_mode": "utc-12"}
     hass.config_entries.async_entries = MagicMock(return_value=[entry])
 
-    with patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish, \
-         patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock):
+    with (
+        patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish,
+        patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock),
+    ):
         await async_setup(hass, {})
 
         # Run the time sync task directly via the stored callback reference.
         await hass.data["comet_wifi"]["_time_sync_cb"]()
 
         assert mock_publish.call_count == 4
-        from datetime import timedelta
         expected_time = datetime.now(UTC) - timedelta(hours=12)
         expected_payload = f"#{expected_time.strftime('%y.%m.%d-%H:%M')}"
 
