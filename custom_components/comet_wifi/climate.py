@@ -22,6 +22,7 @@ from .const import (
     DAYS_OF_WEEK,
     DEFAULT_TARGET_TEMP,
     DOMAIN,
+    EVENT_DEVICE_SEEN,
     MAX_TEMP,
     MIN_TEMP,
     NAMESPACE_SET,
@@ -237,17 +238,11 @@ class CometWifiClimate(ClimateEntity):
                     self._decode_schedule(suffix, payload_str)
 
                 # Notify device tracker: COMM-LOSS marks offline, all else marks online
-                hass_data = self.hass.data.get(DOMAIN, {})
                 is_comm_loss = suffix == "XX" and payload_str == "COMM-LOSS"
-                if is_comm_loss:
-                    offline_cbs = hass_data.get("tracker_offline_callbacks", {})
-                    if self._unique_id in offline_cbs:
-                        offline_cbs[self._unique_id]()
-                elif (
-                    "tracker_callbacks" in hass_data
-                    and self._unique_id in hass_data["tracker_callbacks"]
-                ):
-                    hass_data["tracker_callbacks"][self._unique_id]()
+                self.hass.bus.async_fire(
+                    EVENT_DEVICE_SEEN,
+                    {"mac": self._mac, "comm_loss": is_comm_loss},
+                )
 
                 self.async_write_ha_state()
 

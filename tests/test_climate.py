@@ -5,23 +5,17 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi import async_setup
 from comet_wifi.climate import CometWifiClimate
-from comet_wifi.const import DOMAIN
+from comet_wifi.const import DOMAIN, EVENT_DEVICE_SEEN
 from homeassistant.components.mqtt import ReceiveMessage
 import pytest
 
 
 @pytest.mark.asyncio
 async def test_device_tracker_callback_triggered_on_telemetry() -> None:
-    """Test that incoming telemetry triggers the device tracker callback."""
+    """Test that incoming telemetry fires the EVENT_DEVICE_SEEN event."""
     hass = MagicMock()
     entry = MagicMock()
 
-    # Setup the tracker_callbacks dictionary in hass.data
-    tracker_callback_mock = MagicMock()
-    unique_id = "001122334455"
-    hass.data = {DOMAIN: {"tracker_callbacks": {unique_id: tracker_callback_mock}}}
-
-    # Instantiate CometWifiClimate
     climate = CometWifiClimate(
         entry=entry,
         mqtt_username="test_device",
@@ -30,13 +24,11 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
     )
     climate.hass = hass
 
-    # Mock async_subscribe
     with patch(
         "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
     ) as mock_subscribe:
         await climate.async_added_to_hass()
 
-        # Find the wildcard subscription callback
         wildcard_callback = None
         for call in mock_subscribe.call_args_list:
             topic = call[0][1]
@@ -46,7 +38,6 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
 
         assert wildcard_callback is not None
 
-        # Simulate receiving telemetry
         msg = ReceiveMessage(
             topic="02/test_device/001122334455/V/A1",
             payload=b"#2C",
@@ -59,16 +50,18 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
             wildcard_callback(msg)
             mock_write_state.assert_called_once()
 
-        # Happy Path: Verify the tracker callback was triggered
-        tracker_callback_mock.assert_called_once()
+        # Verify the event was fired with correct data
+        hass.bus.async_fire.assert_called_once_with(
+            EVENT_DEVICE_SEEN,
+            {"mac": "001122334455", "comm_loss": False},
+        )
 
 
 @pytest.mark.asyncio
-async def test_device_tracker_callback_not_registered() -> None:
-    """Test edge case where no tracker callbacks are registered."""
+async def test_device_tracker_event_fires_without_listeners() -> None:
+    """Test that telemetry fires EVENT_DEVICE_SEEN even without listeners."""
     hass = MagicMock()
     entry = MagicMock()
-    hass.data = {DOMAIN: {}}
 
     climate = CometWifiClimate(
         entry=entry,
@@ -92,7 +85,6 @@ async def test_device_tracker_callback_not_registered() -> None:
 
         assert wildcard_callback is not None
 
-        # Simulate receiving telemetry - should not raise KeyError or error out
         msg = ReceiveMessage(
             topic="02/test_device/001122334455/V/A1",
             payload=b"#2C",
@@ -102,8 +94,11 @@ async def test_device_tracker_callback_not_registered() -> None:
             timestamp=0.0,
         )
         with patch.object(climate, "async_write_ha_state") as mock_write_state:
-            wildcard_callback(msg)  # Should execute cleanly without error
+            wildcard_callback(msg)
             mock_write_state.assert_called_once()
+
+        # Event fires regardless of whether listeners are registered
+        hass.bus.async_fire.assert_called_once()
 
 
 @pytest.mark.asyncio

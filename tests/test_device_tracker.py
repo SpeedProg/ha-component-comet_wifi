@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.const import DOMAIN, OFFLINE_TIMEOUT
+from comet_wifi.const import DOMAIN, EVENT_DEVICE_SEEN, OFFLINE_TIMEOUT
 from comet_wifi.device_tracker import CometWifiDeviceTracker
 from homeassistant.components.device_tracker import SourceType
 import pytest
@@ -151,45 +151,78 @@ async def test_device_tracker_check_offline_timed_out() -> None:
 
 
 @pytest.mark.asyncio
-async def test_device_tracker_register_callbacks() -> None:
-    """Test that async_added_to_hass registers callbacks and removal cleans them up."""
+async def test_device_tracker_handle_device_seen_online() -> None:
+    """Test _handle_device_seen with matching MAC calls _update_last_seen."""
     hass = MagicMock()
-    hass.data = {DOMAIN: {}}
-
     entry = MagicMock()
 
     tracker = CometWifiDeviceTracker(
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    # Track removal callbacks registered via async_on_remove
-    removed_callbacks = []
+    event = MagicMock()
+    event.data = {"mac": "001122334455", "comm_loss": False}
 
-    def track_remove(cb):
-        removed_callbacks.append(cb)
+    with patch.object(tracker, "_update_last_seen") as mock_update:
+        tracker._handle_device_seen(event)
+        mock_update.assert_called_once()
 
-    tracker.async_on_remove = track_remove
+
+@pytest.mark.asyncio
+async def test_device_tracker_handle_device_seen_offline() -> None:
+    """Test _handle_device_seen with comm_loss calls _mark_offline."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
+
+    event = MagicMock()
+    event.data = {"mac": "001122334455", "comm_loss": True}
+
+    with patch.object(tracker, "_mark_offline") as mock_offline:
+        tracker._handle_device_seen(event)
+        mock_offline.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_device_tracker_handle_device_seen_wrong_mac() -> None:
+    """Test _handle_device_seen ignores events for a different MAC."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
+
+    event = MagicMock()
+    event.data = {"mac": "AABBCCDDEEFF", "comm_loss": False}
+
+    with (
+        patch.object(tracker, "_update_last_seen") as mock_update,
+        patch.object(tracker, "_mark_offline") as mock_offline,
+    ):
+        tracker._handle_device_seen(event)
+        mock_update.assert_not_called()
+        mock_offline.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_device_tracker_subscribes_to_event() -> None:
+    """Test that async_added_to_hass subscribes to EVENT_DEVICE_SEEN."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    tracker = CometWifiDeviceTracker(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
 
     with patch(
         "comet_wifi.device_tracker.async_track_time_interval", return_value=lambda: None
     ):
         await tracker.async_added_to_hass()
 
-    # Verify callbacks registered
-    assert (
-        hass.data[DOMAIN]["tracker_callbacks"]["001122334455"]
-        == tracker._update_last_seen
+    hass.bus.async_listen.assert_called_once_with(
+        EVENT_DEVICE_SEEN, tracker._handle_device_seen
     )
-    assert (
-        hass.data[DOMAIN]["tracker_offline_callbacks"]["001122334455"]
-        == tracker._mark_offline
-    )
-
-    # Verify removal callbacks clean up
-    assert (
-        len(removed_callbacks) == 2
-    )  # _remove_tracker_callback + async_track_time_interval cleanup
-    # Run the tracker callback removal
-    removed_callbacks[0]()
-    assert "001122334455" not in hass.data[DOMAIN]["tracker_callbacks"]
-    assert "001122334455" not in hass.data[DOMAIN]["tracker_offline_callbacks"]

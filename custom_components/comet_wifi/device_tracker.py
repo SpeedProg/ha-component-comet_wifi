@@ -6,13 +6,13 @@ import logging
 from homeassistant.components.device_tracker import SourceType
 from homeassistant.components.device_tracker.config_entry import TrackerEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT
+from .const import DOMAIN, EVENT_DEVICE_SEEN, OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,36 +94,29 @@ class CometWifiDeviceTracker(TrackerEntity):
         }
 
     async def async_added_to_hass(self) -> None:
-        """Register tracker callback and periodic offline check."""
-        # Register callback so the climate entity can signal activity
-        self.hass.data[DOMAIN].setdefault("tracker_callbacks", {})[self._unique_id] = (
-            self._update_last_seen
+        """Listen for device seen events and start periodic offline check."""
+        self.async_on_remove(
+            self.hass.bus.async_listen(
+                EVENT_DEVICE_SEEN, self._handle_device_seen
+            )
         )
-        self.hass.data[DOMAIN].setdefault("tracker_offline_callbacks", {})[
-            self._unique_id
-        ] = self._mark_offline
 
-        # Clean up the callback entries when this entity is removed so hass.data
-        # doesn't retain stale references after unload
-        def _remove_tracker_callback() -> None:
-            self.hass.data.get(DOMAIN, {}).get("tracker_callbacks", {}).pop(
-                self._unique_id, None
-            )
-            self.hass.data.get(DOMAIN, {}).get("tracker_offline_callbacks", {}).pop(
-                self._unique_id, None
-            )
-
-        self.async_on_remove(_remove_tracker_callback)
-
-        # Start timer to check for offline timeouts periodically
         self.async_on_remove(
             async_track_time_interval(
                 self.hass, self._check_offline, OFFLINE_CHECK_INTERVAL
             )
         )
 
-        # Set initial offline state
         self._is_online = False
+
+    @callback
+    def _handle_device_seen(self, event: Event) -> None:
+        if event.data.get("mac") != self._mac:
+            return
+        if event.data.get("comm_loss"):
+            self._mark_offline()
+        else:
+            self._update_last_seen()
 
     @callback
     def _update_last_seen(self) -> None:
