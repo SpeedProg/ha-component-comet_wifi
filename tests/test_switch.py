@@ -4,8 +4,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi.const import BIT_SCHEDULE
 from comet_wifi.switch import CometWifiSwitch
-from homeassistant.components.mqtt import ReceiveMessage
 import pytest
+
+
+def make_telemetry_event(mac: str, suffix: str, payload_raw: str) -> MagicMock:
+    """Helper to create a mock telemetry event."""
+    event = MagicMock()
+    event.data = {"mac": mac, "suffix": suffix, "payload_raw": payload_raw}
+    return event
 
 
 @pytest.mark.asyncio
@@ -78,7 +84,7 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
 
 @pytest.mark.asyncio
 async def test_heating_schedule_switch_state_updates() -> None:
-    """Test that the switch state updates correctly when settings mask updates are received."""
+    """Test that the switch state updates correctly when telemetry is received."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -96,54 +102,32 @@ async def test_heating_schedule_switch_state_updates() -> None:
         invert=True,
     )
 
-    # Mock async_subscribe and track the callback
-    subscribe_callback = None
+    listen_callback = None
 
-    async def mock_subscribe(
-        hass_obj: MagicMock, topic: str, callback_func: MagicMock
-    ) -> MagicMock:
-        nonlocal subscribe_callback
-        subscribe_callback = callback_func
-        return MagicMock()  # return a subscription removal callback
+    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal listen_callback
+        listen_callback = callback_func
+        return MagicMock()
 
-    with patch("comet_wifi.switch.mqtt.async_subscribe", side_effect=mock_subscribe):
-        # This will set up the subscription
-        await switch.async_added_to_hass()
+    hass.bus.async_listen = MagicMock(side_effect=mock_listen)
+    await switch.async_added_to_hass()
 
-    assert subscribe_callback is not None
+    assert listen_callback is not None
     assert switch.is_on is None
 
     # Send update where bit 13 (0x2000) is set to 1 (Schedule is OFF / Bypass ON)
-    # val = 0x2182 (Auto Timechange and Rotate Display and Schedule Bypass active)
-    msg_on = ReceiveMessage(
-        topic="02/test_device/001122334455/V/A3",
-        payload=b"#2182",
-        qos=0,
-        retain=False,
-        subscribed_topic="02/+/001122334455/V/A3",
-        timestamp=0.0,
-    )
-
+    # raw=0x2182 (Auto Timechange and Rotate Display and Schedule Bypass active)
     with patch.object(switch, "async_write_ha_state") as mock_write_state:
-        subscribe_callback(msg_on)
+        listen_callback(make_telemetry_event("001122334455", "A3", "2182"))
         assert (
             switch.is_on is False
         )  # Inverted: bit 13 set to 1 means schedule is inactive/OFF
         mock_write_state.assert_called_once()
 
     # Send update where bit 13 (0x2000) is set to 0 (Schedule is ON / Bypass OFF)
-    # val = 0x0182 (Auto Timechange and Rotate Display, Schedule Active is ON)
-    msg_off = ReceiveMessage(
-        topic="02/test_device/001122334455/V/A3",
-        payload=b"#0182",
-        qos=0,
-        retain=False,
-        subscribed_topic="02/+/001122334455/V/A3",
-        timestamp=0.0,
-    )
-
+    # raw=0x0182 (Auto Timechange and Rotate Display, Schedule Active is ON)
     with patch.object(switch, "async_write_ha_state") as mock_write_state:
-        subscribe_callback(msg_off)
+        listen_callback(make_telemetry_event("001122334455", "A3", "0182"))
         assert (
             switch.is_on is True
         )  # Inverted: bit 13 set to 0 means schedule is active/ON

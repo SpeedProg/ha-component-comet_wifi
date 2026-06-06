@@ -4,8 +4,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi.const import SYNC_OFFSET, SYNC_WINDOW_CONFIG
 from comet_wifi.number import CometWifiTempOffset, CometWifiWindowDuration
-from homeassistant.components.mqtt import ReceiveMessage
 import pytest
+
+
+def make_telemetry_event(mac: str, suffix: str, payload_raw: str) -> MagicMock:
+    """Helper to create a mock telemetry event."""
+    event = MagicMock()
+    event.data = {"mac": mac, "suffix": suffix, "payload_raw": payload_raw}
+    return event
 
 
 @pytest.mark.asyncio
@@ -82,7 +88,7 @@ async def test_temp_offset_set_negative() -> None:
 
 @pytest.mark.asyncio
 async def test_temp_offset_subscription_callback() -> None:
-    """Test that subscription callback updates native_value correctly."""
+    """Test that telemetry event updates native_value correctly."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -90,42 +96,26 @@ async def test_temp_offset_subscription_callback() -> None:
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    subscribe_callback = None
+    listen_callback = None
 
-    async def mock_subscribe(hass_obj, topic, callback_func):
-        nonlocal subscribe_callback
-        subscribe_callback = callback_func
+    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal listen_callback
+        listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.number.mqtt.async_subscribe", side_effect=mock_subscribe):
-        await offset.async_added_to_hass()
+    hass.bus.async_listen = MagicMock(side_effect=mock_listen)
+    await offset.async_added_to_hass()
 
-    assert subscribe_callback is not None
+    assert listen_callback is not None
 
-    # +1.5°C → payload 0x03
-    msg = ReceiveMessage(
-        topic="02/test_device/001122334455/+/A2",
-        payload=b"#03",
-        qos=0,
-        retain=False,
-        subscribed_topic="02/+/001122334455/+/A2",
-        timestamp=0.0,
-    )
+    # +1.5°C → raw payload "03"
     with patch.object(offset, "async_write_ha_state"):
-        subscribe_callback(msg)
+        listen_callback(make_telemetry_event("001122334455", "A2", "03"))
         assert offset.native_value == 1.5
 
-    # -5.0°C → payload 0xF6 (two's complement: -10 + 256 = 246 = 0xF6)
-    msg_neg = ReceiveMessage(
-        topic="02/test_device/001122334455/+/A2",
-        payload=b"#F6",
-        qos=0,
-        retain=False,
-        subscribed_topic="02/+/001122334455/+/A2",
-        timestamp=0.0,
-    )
+    # -5.0°C → raw payload "F6" (two's complement: -10 + 256 = 246 = 0xF6)
     with patch.object(offset, "async_write_ha_state"):
-        subscribe_callback(msg_neg)
+        listen_callback(make_telemetry_event("001122334455", "A2", "F6"))
         assert offset.native_value == -5.0
 
 
@@ -176,7 +166,7 @@ async def test_window_duration_set_value() -> None:
 
 @pytest.mark.asyncio
 async def test_window_duration_subscription_callback() -> None:
-    """Test that subscription callback updates duration and caches sensitivity."""
+    """Test that telemetry event updates duration and caches sensitivity."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -184,29 +174,21 @@ async def test_window_duration_subscription_callback() -> None:
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    subscribe_callback = None
+    listen_callback = None
 
-    async def mock_subscribe(hass_obj, topic, callback_func):
-        nonlocal subscribe_callback
-        subscribe_callback = callback_func
+    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal listen_callback
+        listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.number.mqtt.async_subscribe", side_effect=mock_subscribe):
-        await duration.async_added_to_hass()
+    hass.bus.async_listen = MagicMock(side_effect=mock_listen)
+    await duration.async_added_to_hass()
 
-    assert subscribe_callback is not None
+    assert listen_callback is not None
 
     # Payload: sensitivity=0C (Insensitive), duration=30
-    msg = ReceiveMessage(
-        topic="02/test_device/001122334455/+/A5",
-        payload=b"#0C1E",
-        qos=0,
-        retain=False,
-        subscribed_topic="02/+/001122334455/+/A5",
-        timestamp=0.0,
-    )
     with patch.object(duration, "async_write_ha_state"):
-        subscribe_callback(msg)
+        listen_callback(make_telemetry_event("001122334455", "A5", "0C1E"))
         assert duration.native_value == 30.0
         # Subsequent write should use cached 0C, not default 08
         with patch(

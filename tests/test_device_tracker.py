@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.const import DOMAIN, EVENT_DEVICE_SEEN, OFFLINE_TIMEOUT
+from comet_wifi.const import DOMAIN, EVENT_TELEMETRY, OFFLINE_TIMEOUT
 from comet_wifi.device_tracker import CometWifiDeviceTracker
 from homeassistant.components.device_tracker import SourceType
 import pytest
@@ -152,7 +152,7 @@ async def test_device_tracker_check_offline_timed_out() -> None:
 
 @pytest.mark.asyncio
 async def test_device_tracker_handle_device_seen_online() -> None:
-    """Test _handle_device_seen with matching MAC calls _update_last_seen."""
+    """Test _handle_telemetry with matching MAC and non-COMM-LOSS calls _update_last_seen."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -161,16 +161,16 @@ async def test_device_tracker_handle_device_seen_online() -> None:
     )
 
     event = MagicMock()
-    event.data = {"mac": "001122334455", "comm_loss": False}
+    event.data = {"mac": "001122334455", "suffix": "A0", "payload_raw": "28"}
 
     with patch.object(tracker, "_update_last_seen") as mock_update:
-        tracker._handle_device_seen(event)
+        tracker._handle_telemetry(event)
         mock_update.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_device_tracker_handle_device_seen_offline() -> None:
-    """Test _handle_device_seen with comm_loss calls _mark_offline."""
+    """Test _handle_telemetry with COMM-LOSS payload calls _mark_offline."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -179,16 +179,16 @@ async def test_device_tracker_handle_device_seen_offline() -> None:
     )
 
     event = MagicMock()
-    event.data = {"mac": "001122334455", "comm_loss": True}
+    event.data = {"mac": "001122334455", "suffix": "XX", "payload_raw": "COMM-LOSS"}
 
     with patch.object(tracker, "_mark_offline") as mock_offline:
-        tracker._handle_device_seen(event)
+        tracker._handle_telemetry(event)
         mock_offline.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_device_tracker_handle_device_seen_wrong_mac() -> None:
-    """Test _handle_device_seen ignores events for a different MAC."""
+    """Test _handle_telemetry ignores events for a different MAC."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -197,20 +197,20 @@ async def test_device_tracker_handle_device_seen_wrong_mac() -> None:
     )
 
     event = MagicMock()
-    event.data = {"mac": "AABBCCDDEEFF", "comm_loss": False}
+    event.data = {"mac": "AABBCCDDEEFF", "suffix": "A0", "payload_raw": "28"}
 
     with (
         patch.object(tracker, "_update_last_seen") as mock_update,
         patch.object(tracker, "_mark_offline") as mock_offline,
     ):
-        tracker._handle_device_seen(event)
+        tracker._handle_telemetry(event)
         mock_update.assert_not_called()
         mock_offline.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_device_tracker_subscribes_to_event() -> None:
-    """Test that async_added_to_hass subscribes to EVENT_DEVICE_SEEN."""
+    """Test that async_added_to_hass subscribes to EVENT_TELEMETRY."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -224,5 +224,5 @@ async def test_device_tracker_subscribes_to_event() -> None:
         await tracker.async_added_to_hass()
 
     hass.bus.async_listen.assert_called_once_with(
-        EVENT_DEVICE_SEEN, tracker._handle_device_seen
+        EVENT_TELEMETRY, tracker._handle_telemetry
     )

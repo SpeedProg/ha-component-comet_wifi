@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi import async_setup
 from comet_wifi.climate import CometWifiClimate
-from comet_wifi.const import DOMAIN, EVENT_DEVICE_SEEN
+from comet_wifi.const import DOMAIN, EVENT_TELEMETRY
 from homeassistant.components.mqtt import ReceiveMessage
 import pytest
 
@@ -52,8 +52,8 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
 
         # Verify the event was fired with correct data
         hass.bus.async_fire.assert_called_once_with(
-            EVENT_DEVICE_SEEN,
-            {"mac": "001122334455", "comm_loss": False},
+            EVENT_TELEMETRY,
+            {"mac": "001122334455", "suffix": "A1", "payload_raw": "2C"},
         )
 
 

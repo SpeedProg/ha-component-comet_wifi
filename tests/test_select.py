@@ -4,8 +4,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi.const import SYNC_WINDOW_CONFIG
 from comet_wifi.select import CometWifiWindowSensitivity
-from homeassistant.components.mqtt import ReceiveMessage
 import pytest
+
+
+def make_telemetry_event(mac: str, suffix: str, payload_raw: str) -> MagicMock:
+    """Helper to create a mock telemetry event."""
+    event = MagicMock()
+    event.data = {"mac": mac, "suffix": suffix, "payload_raw": payload_raw}
+    return event
 
 
 @pytest.mark.asyncio
@@ -74,7 +80,7 @@ async def test_window_sensitivity_select_off() -> None:
 
 @pytest.mark.asyncio
 async def test_window_sensitivity_subscription_callback() -> None:
-    """Test that subscription callback updates current_option and caches duration."""
+    """Test that telemetry event updates current_option and caches duration."""
     hass = MagicMock()
     entry = MagicMock()
 
@@ -82,29 +88,21 @@ async def test_window_sensitivity_subscription_callback() -> None:
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    subscribe_callback = None
+    listen_callback = None
 
-    async def mock_subscribe(hass_obj, topic, callback_func):
-        nonlocal subscribe_callback
-        subscribe_callback = callback_func
+    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+        nonlocal listen_callback
+        listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.select.mqtt.async_subscribe", side_effect=mock_subscribe):
-        await sens.async_added_to_hass()
+    hass.bus.async_listen = MagicMock(side_effect=mock_listen)
+    await sens.async_added_to_hass()
 
-    assert subscribe_callback is not None
+    assert listen_callback is not None
 
     # Payload: sensitivity=0C (Insensitive), duration=45
-    msg = ReceiveMessage(
-        topic="02/test_device/001122334455/+/A5",
-        payload=b"#0C2D",
-        qos=0,
-        retain=False,
-        subscribed_topic="02/+/001122334455/+/A5",
-        timestamp=0.0,
-    )
     with patch.object(sens, "async_write_ha_state"):
-        subscribe_callback(msg)
+        listen_callback(make_telemetry_event("001122334455", "A5", "0C2D"))
         assert sens.current_option == "Insensitive"
 
         # Subsequent write should use cached duration 45 (0x2D), not default 30
