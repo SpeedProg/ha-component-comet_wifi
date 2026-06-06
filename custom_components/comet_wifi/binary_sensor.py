@@ -2,19 +2,16 @@
 
 import logging
 
-from homeassistant.components import mqtt
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG
-from .helpers import decode_payload, make_topic
+from .const import DOMAIN, EVENT_TELEMETRY, TOPIC_HOLIDAY_CONFIG
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,12 +82,15 @@ class CometWifiHolidaySensor(BinarySensorEntity):
         return self._attributes
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to holiday configuration topic."""
+        """Listen for telemetry events for holiday configuration."""
 
         @callback
-        def async_holiday_received(msg: ReceiveMessage) -> None:
-            payload = decode_payload(msg.payload)
-            hex_str = payload
+        def async_telemetry_received(event: Event) -> None:
+            if event.data.get("mac") != self._mac:
+                return
+            if event.data.get("suffix") != TOPIC_HOLIDAY_CONFIG:
+                return
+            hex_str = event.data.get("payload_raw", "")
             if hex_str.upper() == "FFFFFFFFFFFFFFFFFF":
                 self._is_on = False
                 self._attributes = {}
@@ -117,7 +117,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
                     }
                 except ValueError:
                     _LOGGER.error(
-                        "Invalid holiday configuration payload: %s", msg.payload
+                        "Invalid holiday configuration payload: %s", hex_str
                     )
             else:
                 self._is_on = False
@@ -125,9 +125,5 @@ class CometWifiHolidaySensor(BinarySensorEntity):
             self.async_write_ha_state()
 
         self.async_on_remove(
-            await mqtt.async_subscribe(
-                self.hass,
-                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG),
-                async_holiday_received,
-            )
+            self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
         )

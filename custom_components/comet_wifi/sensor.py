@@ -3,8 +3,6 @@
 from datetime import datetime
 import logging
 
-from homeassistant.components import mqtt
-from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -16,13 +14,13 @@ from homeassistant.const import (
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DOMAIN,
-    NAMESPACE_VALUE,
+    EVENT_TELEMETRY,
     TOPIC_AP_SECURITY,
     TOPIC_DEVICE_CLOCK,
     TOPIC_FIRMWARE_NAME,
@@ -35,7 +33,6 @@ from .const import (
     VAL_MODE_KEYLOCK_ACTIVE,
     VAL_MODE_WINDOW_OPEN,
 )
-from .helpers import decode_payload, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,11 +75,15 @@ class CometWifiSensorBase(SensorEntity):
         )
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to MQTT topic for this sensor."""
+        """Listen for telemetry events matching this sensor."""
 
         @callback
-        def async_update_received(msg: ReceiveMessage) -> None:
-            payload = decode_payload(msg.payload)
+        def async_telemetry_received(event: Event) -> None:
+            if event.data.get("mac") != self._mac:
+                return
+            if event.data.get("suffix") != self._topic_suffix:
+                return
+            payload = event.data.get("payload_raw", "")
             try:
                 if self._handle_update(payload):
                     self.async_write_ha_state()
@@ -92,15 +93,11 @@ class CometWifiSensorBase(SensorEntity):
                     self._topic_suffix,
                     self._mqtt_username,
                     self._mac,
-                    msg.payload,
+                    event.data.get("payload_raw", ""),
                 )
 
         self.async_on_remove(
-            await mqtt.async_subscribe(
-                self.hass,
-                make_topic("+", self._mac, NAMESPACE_VALUE, self._topic_suffix),
-                async_update_received,
-            )
+            self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
         )
 
     def _handle_update(self, payload: str) -> bool:

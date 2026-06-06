@@ -3,10 +3,9 @@
 import logging
 
 from homeassistant.components import mqtt
-from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 import voluptuous as vol
@@ -15,8 +14,8 @@ from .const import (
     DEFAULT_SENSITIVITY,
     DEFAULT_WINDOW_DURATION,
     DOMAIN,
+    EVENT_TELEMETRY,
     NAMESPACE_SET,
-    NAMESPACE_VALUE,
     REVERSE_SENSITIVITY_MAP,
     SENSITIVITY_MAP,
     SENSITIVITY_MIDDLE,
@@ -25,7 +24,7 @@ from .const import (
     TOPIC_SYNC,
     TOPIC_WINDOW_CONFIG,
 )
-from .helpers import async_publish_safe, decode_payload, make_topic
+from .helpers import async_publish_safe, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,11 +96,15 @@ class CometWifiWindowSensitivity(SelectEntity):
         return self._current_option
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to Window Open Config topic."""
+        """Listen for telemetry events for Window Open Config."""
 
         @callback
-        def async_config_received(msg: ReceiveMessage) -> None:
-            payload = decode_payload(msg.payload)
+        def async_telemetry_received(event: Event) -> None:
+            if event.data.get("mac") != self._mac:
+                return
+            if event.data.get("suffix") != TOPIC_WINDOW_CONFIG:
+                return
+            payload = event.data.get("payload_raw", "")
             if len(payload) >= 4:
                 try:
                     # Parse both fields so writes stay consistent without querying sibling entity
@@ -116,15 +119,11 @@ class CometWifiWindowSensitivity(SelectEntity):
                     self.async_write_ha_state()
                 except ValueError:
                     _LOGGER.error(
-                        "Invalid window config sensitivity payload: %s", msg.payload
+                        "Invalid window config sensitivity payload: %s", payload
                     )
 
         self.async_on_remove(
-            await mqtt.async_subscribe(
-                self.hass,
-                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_WINDOW_CONFIG),
-                async_config_received,
-            )
+            self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
         )
 
     async def async_select_option(self, option: str) -> None:

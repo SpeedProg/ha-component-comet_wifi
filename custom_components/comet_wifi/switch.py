@@ -3,10 +3,9 @@
 import logging
 
 from homeassistant.components import mqtt
-from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -17,8 +16,8 @@ from .const import (
     BIT_SCHEDULE,
     BIT_TIMECHANGE,
     DOMAIN,
+    EVENT_TELEMETRY,
     NAMESPACE_SET,
-    NAMESPACE_VALUE,
     PAYLOAD_LOCK_OFF,
     PAYLOAD_LOCK_ON,
     PAYLOAD_LOCK_PLUS_OFF,
@@ -33,7 +32,7 @@ from .const import (
     TOPIC_SETTINGS_MASK,
     TOPIC_SYNC,
 )
-from .helpers import decode_payload, make_topic
+from .helpers import make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -168,28 +167,28 @@ class CometWifiSwitch(SwitchEntity):
         return self._is_on
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to settings mask updates."""
+        """Listen for telemetry events for settings mask."""
 
         @callback
-        def async_settings_received(msg: ReceiveMessage) -> None:
-            payload = decode_payload(msg.payload)
+        def async_telemetry_received(event: Event) -> None:
+            if event.data.get("mac") != self._mac:
+                return
+            if event.data.get("suffix") != TOPIC_SETTINGS_MASK:
+                return
+            payload = event.data.get("payload_raw", "")
             try:
                 val = int(payload, 16)
                 is_set = bool(val & self._bitmask)
                 self._is_on = not is_set if self._invert else is_set
                 _LOGGER.debug(
-                    "%s state updated via MQTT: %s", self._attr_name, self._is_on
+                    "%s state updated: %s", self._attr_name, self._is_on
                 )
                 self.async_write_ha_state()
             except ValueError:
-                _LOGGER.error("Invalid settings mask payload: %s", msg.payload)
+                _LOGGER.error("Invalid settings mask payload: %s", payload)
 
         self.async_on_remove(
-            await mqtt.async_subscribe(
-                self.hass,
-                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_SETTINGS_MASK),
-                async_settings_received,
-            )
+            self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
         )
 
     async def async_turn_on(self, **kwargs: str | float | bool) -> None:
