@@ -301,13 +301,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][entry.entry_id] = entry.data
 
     # Persist per-MAC UTC offsets from this entry into shared hass.data.
-    # If multiple entries exist, the last one to set up wins — acceptable since
-    # time sync is a global broadcast and all devices use the same clock.
-    if "offset_000000000001" in entry.options:
-        hass.data[DOMAIN][_HASS_KEY_MAC_OFFSETS] = {
-            mac: float(entry.options.get(f"offset_{mac}", DEFAULT_MAC_OFFSETS[mac]))
-            for mac in BROADCAST_TIME_MACS
-        }
+    # Load each offset independently so partial configuration still works.
+    offsets = {
+        mac: float(entry.options[f"offset_{mac}"])
+        for mac in BROADCAST_TIME_MACS
+        if f"offset_{mac}" in entry.options
+    }
+    if offsets:
+        hass.data[DOMAIN][_HASS_KEY_MAC_OFFSETS] = offsets
 
     # Register static paths and inject Lovelace custom cards (one-shot)
     if not hass.data.get(DOMAIN, {}).get("_cards_registered"):
