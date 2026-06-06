@@ -2,8 +2,8 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.button import CometWifiClearScheduleButton
-from comet_wifi.const import SYNC_SETTINGS
+from comet_wifi.button import CometWifiClearScheduleButton, CometWifiDeprovisionButton
+from comet_wifi.const import SYNC_MASK_A3, SYNC_SETTINGS
 import pytest
 
 
@@ -51,6 +51,55 @@ async def test_clear_schedule_button_press_publishes_correct_payloads() -> None:
             hass,
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_SETTINGS:08X}",
+            qos=1,
+            retain=False,
+        )
+
+
+@pytest.mark.asyncio
+async def test_factory_reset_button_name_and_id() -> None:
+    """Test basic attributes of the factory reset button."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    button = CometWifiDeprovisionButton(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
+
+    assert button.name == "Factory Reset"
+    assert button.unique_id == "001122334455_factory_reset"
+    assert button.icon == "mdi:factory"
+
+
+@pytest.mark.asyncio
+async def test_factory_reset_button_press_publishes_correct_payloads() -> None:
+    """Test that async_press publishes the deprovision payload and SYNC_MASK_A3."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    button = CometWifiDeprovisionButton(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
+
+    with patch(
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
+        await button.async_press()
+
+        # Verify deprovision payload published to A3 at QoS 2
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/A3",
+            "#0000100000",
+            qos=2,
+            retain=False,
+        )
+
+        # Verify SYNC_MASK_A3 published to AF at QoS 1
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_MASK_A3:08X}",
             qos=1,
             retain=False,
         )

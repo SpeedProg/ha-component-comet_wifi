@@ -181,6 +181,12 @@ PAYLOAD_SCHEDULE_ON = "#0020000000"
 PAYLOAD_SCHEDULE_OFF = "#2000000000"
 PAYLOAD_CLEAR_HOLIDAY = "#FFFFFFFFFFFFFFFFFF"
 
+# Factory Reset / Deprovisioning Payload (A3 command mask)
+# Byte 2 (0x10) triggers a full base configuration purge on the device.
+# Must be followed by a SYNC_MASK_A3 publish to AF to trigger the
+# unpairing sequence and factory reset.
+PAYLOAD_DEPROVISION = "#0000100000"
+
 # Operating Mode / Status Flags (BD) Bitmask Values
 VAL_MODE_NORMAL = 0x0000
 VAL_MODE_WINDOW_OPEN = 0x0010
