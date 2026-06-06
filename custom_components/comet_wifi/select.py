@@ -16,6 +16,7 @@ from .const import (
     DEFAULT_WINDOW_DURATION,
     DOMAIN,
     NAMESPACE_SET,
+    NAMESPACE_VALUE,
     REVERSE_SENSITIVITY_MAP,
     SENSITIVITY_MAP,
     SENSITIVITY_MIDDLE,
@@ -121,7 +122,7 @@ class CometWifiWindowSensitivity(SelectEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic("+", self._mac, "+", TOPIC_WINDOW_CONFIG),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_WINDOW_CONFIG),
                 async_config_received,
             )
         )

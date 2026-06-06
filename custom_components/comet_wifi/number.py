@@ -19,6 +19,7 @@ from .const import (
     MIN_TEMP_OFFSET,
     MIN_WINDOW_DURATION,
     NAMESPACE_SET,
+    NAMESPACE_VALUE,
     REVERSE_SENSITIVITY_MAP,
     SENSITIVITY_MIDDLE,
     STEP_TEMP_OFFSET,
@@ -118,7 +119,7 @@ class CometWifiTempOffset(NumberEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic("+", self._mac, "+", TOPIC_TEMP_OFFSET),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_TEMP_OFFSET),
                 async_offset_received,
             )
         )
@@ -240,7 +241,7 @@ class CometWifiWindowDuration(NumberEntity):
         self.async_on_remove(
             await mqtt.async_subscribe(
                 self.hass,
-                make_topic("+", self._mac, "+", TOPIC_WINDOW_CONFIG),
+                make_topic("+", self._mac, NAMESPACE_VALUE, TOPIC_WINDOW_CONFIG),
                 async_config_received,
             )
         )
