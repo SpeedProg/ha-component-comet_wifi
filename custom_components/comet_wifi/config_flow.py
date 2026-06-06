@@ -139,9 +139,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
                 for mac, dev_id in self._discovered.items()
             }
             options["manual"] = "Configure manually"
-            default_opt = (
-                list(options.keys())[0] if len(self._discovered) == 1 else "manual"
-            )
+            default_opt = "manual"
             schema_dict[vol.Optional("discovered_device", default=default_opt)] = (
                 vol.In(options)
             )
