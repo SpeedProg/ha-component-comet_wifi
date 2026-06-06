@@ -173,6 +173,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     if old_unsub:
         old_unsub()
 
+    _COMM_TEST_IN_PROGRESS.clear()
+
     hass.data[DOMAIN]["discovered_devices"] = {}
 
     # Wildcard listener to auto-detect devices
