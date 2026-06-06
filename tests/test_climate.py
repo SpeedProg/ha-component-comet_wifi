@@ -155,8 +155,16 @@ async def test_schedule_decoding_weekdays() -> None:
             schedules = climate.extra_state_attributes
             monday_schedule = schedules["schedule_monday"]
             assert len(monday_schedule) == 2
-            assert monday_schedule[0] == {"time": "05:00", "temperature": 18.0}
-            assert monday_schedule[1] == {"time": "16:00", "temperature": 28.0}
+            assert monday_schedule[0] == {
+                "time": "05:00",
+                "temperature": 18.0,
+                "total_minutes": 300,
+            }
+            assert monday_schedule[1] == {
+                "time": "16:00",
+                "temperature": 28.0,
+                "total_minutes": 960,
+            }
 
 
 @pytest.mark.asyncio
@@ -209,10 +217,26 @@ async def test_schedule_decoding_weekends() -> None:
             schedules = climate.extra_state_attributes
             saturday_schedule = schedules["schedule_saturday"]
             assert len(saturday_schedule) == 4
-            assert saturday_schedule[0] == {"time": "04:00", "temperature": 10.5}
-            assert saturday_schedule[1] == {"time": "14:50", "temperature": 20.5}
-            assert saturday_schedule[2] == {"time": "22:00", "temperature": 15.0}
-            assert saturday_schedule[3] == {"time": "23:40", "temperature": 28.5}
+            assert saturday_schedule[0] == {
+                "time": "04:00",
+                "temperature": 10.5,
+                "total_minutes": 240,
+            }
+            assert saturday_schedule[1] == {
+                "time": "14:50",
+                "temperature": 20.5,
+                "total_minutes": 890,
+            }
+            assert saturday_schedule[2] == {
+                "time": "22:00",
+                "temperature": 15.0,
+                "total_minutes": 1320,
+            }
+            assert saturday_schedule[3] == {
+                "time": "23:40",
+                "temperature": 28.5,
+                "total_minutes": 1420,
+            }
 
 
 @pytest.mark.asyncio

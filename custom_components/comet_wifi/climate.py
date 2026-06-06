@@ -105,7 +105,7 @@ class CometWifiClimate(ClimateEntity):
         # Telemetry debugging and schedules state
         self._raw_payloads: dict[str, str] = {}
         # Each day maps to a list of {time: "HH:MM", temperature: float}
-        self._schedules: dict[str, list[dict[str, str | float]]] = {
+        self._schedules: dict[str, list[dict[str, str | float | int]]] = {
             day: [] for day in DAYS_OF_WEEK
         }
         self._holiday_entity_id: str | None = None
@@ -293,14 +293,20 @@ class CometWifiClimate(ClimateEntity):
                 temp_val = temp_byte & TEMP_BYTE_VALUE_MASK
                 temp = temp_val / 2.0
 
-                setpoints.append({"time": time_str, "temperature": temp})
+                setpoints.append(
+                    {
+                        "time": time_str,
+                        "temperature": temp,
+                        "total_minutes": total_minutes,
+                    }
+                )
             except ValueError:
                 _LOGGER.error("Failed to parse schedule chunk: %s", chunk)
 
         # Sort by total minutes to ensure correct ordering regardless of encoding order
         self._schedules[day_name] = sorted(
             setpoints,
-            key=lambda s: int(str(s["time"])[:2]) * 60 + int(str(s["time"])[3:]),
+            key=lambda s: s["total_minutes"],
         )
 
     async def async_set_temperature(self, **kwargs: str | float | bool) -> None:
