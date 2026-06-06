@@ -3,7 +3,7 @@
 from datetime import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi import async_setup_entry
+from comet_wifi import async_setup, async_setup_entry
 from comet_wifi.climate import CometWifiClimate
 from comet_wifi.const import (
     SYNC_ALL,
@@ -316,22 +316,10 @@ async def test_startup_and_force_refresh_sync() -> None:
 async def test_comm_test_boot_sync() -> None:
     """Test that boot #COMM-TEST payload triggers a delayed SYNC_ALL sync."""
     hass = MagicMock()
-    hass.data = {"frontend_extra_module_url": set()}
+    hass.data = {}
     hass.services = MagicMock()
-    hass.services.has_service = MagicMock(return_value=False)
-    hass.config_entries = MagicMock()
-    hass.config_entries.async_forward_entry_setups = AsyncMock()
     hass.http = MagicMock()
     hass.http.async_register_static_paths = AsyncMock()
-
-    entry = MagicMock(spec=ConfigEntry)
-    entry.entry_id = "test_entry"
-    entry.data = {
-        "mqtt_username": "test_device",
-        "mac_address": "001122334455",
-        "name": "Test Thermostat",
-    }
-    entry.options = {}
 
     subscribe_callback = None
 
@@ -346,8 +334,11 @@ async def test_comm_test_boot_sync() -> None:
     with (
         patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock),
         patch("comet_wifi.mqtt.async_subscribe", side_effect=mock_subscribe),
+        patch(
+            "comet_wifi.async_track_utc_time_change", return_value=MagicMock()
+        ),
     ):
-        await async_setup_entry(hass, entry)
+        await async_setup(hass, {})
 
     assert subscribe_callback is not None, (
         "COMM-TEST reflector subscription not captured"

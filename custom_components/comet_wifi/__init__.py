@@ -167,6 +167,12 @@ _HASS_KEY_MAC_OFFSETS = "mac_offsets"
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Eurotronic Comet Wi-Fi component."""
     hass.data.setdefault(DOMAIN, {})
+
+    # If re-setting up, unsubscribe the old COMM-TEST subscription first
+    old_unsub = hass.data[DOMAIN].pop("_comm_test_remove_sub", None)
+    if old_unsub:
+        old_unsub()
+
     hass.data[DOMAIN]["discovered_devices"] = {}
 
     # Wildcard listener to auto-detect devices
@@ -224,6 +230,51 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     # Schedule periodic time sync at the start of each minute
     async_track_utc_time_change(hass, async_send_time_sync, second=0)
+
+    # Global COMM-TEST reflector — lives at component level so devices that
+    # boot before they are configured still receive their echo.
+    # Matches official cloud server behavior: reflects #COMM-TEST back
+    # to the device at QoS 2. The _COMM_TEST_IN_PROGRESS guard prevents
+    # echo loops when our own reflection arrives.
+    @callback
+    def async_comm_test_reflect(msg: ReceiveMessage) -> None:
+        _LOGGER.debug("COMM-TEST RAW: topic=%s, payload=%s", msg.topic, msg.payload)
+        topic_parts = msg.topic.split("/")
+        if len(topic_parts) >= 5 and topic_parts[0] == "02":
+            mqtt_username = topic_parts[1]
+            mac = topic_parts[2]
+            key = (mqtt_username, mac)
+            payload = decode_payload(msg.payload)
+            guard_active = key in _COMM_TEST_IN_PROGRESS
+            _LOGGER.debug(
+                "COMM-TEST handler: topic=%s, payload='%s', device=%s/%s, guard_active=%s",
+                msg.topic,
+                payload,
+                mqtt_username,
+                mac,
+                guard_active,
+            )
+            if payload == "COMM-TEST" and not guard_active:
+                _LOGGER.debug(
+                    "COMM-TEST handler: spawning reflection for %s/%s",
+                    mqtt_username,
+                    mac,
+                )
+                _COMM_TEST_IN_PROGRESS.add(key)
+                hass.async_create_background_task(
+                    _do_comm_test_reflect(hass, mqtt_username, mac, key),
+                    name=f"{DOMAIN}_comm_test_reflect_{mqtt_username}_{mac}",
+                )
+                hass.async_create_background_task(
+                    _do_comm_test_refresh(hass, mqtt_username, mac),
+                    name=f"{DOMAIN}_comm_test_refresh_{mqtt_username}_{mac}",
+                )
+
+    remove_sub = await mqtt.async_subscribe(
+        hass, f"02/+/+/{NAMESPACE_SET}/{TOPIC_COMM_TEST}", async_comm_test_reflect
+    )
+    hass.data[DOMAIN]["_comm_test_remove_sub"] = remove_sub
+    _LOGGER.info("COMM-TEST reflector subscribed to 02/+/+/S/XX")
 
     _LOGGER.info("Eurotronic Comet Wi-Fi integration initialized")
     return True
@@ -305,52 +356,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             async_firmware_received,
         )
     )
-
-    # Global COMM-TEST reflector — registered once via one-shot guard.
-    # Matches official cloud server behavior: reflects #COMM-TEST back
-    # to the device at QoS 2. The guard prevents echo loops.
-    if not hass.data.get(DOMAIN, {}).get("_comm_test_reflector_active"):
-        hass.data[DOMAIN]["_comm_test_reflector_active"] = True
-
-        @callback
-        def async_comm_test_reflect(msg: ReceiveMessage) -> None:
-            _LOGGER.debug("COMM-TEST RAW: topic=%s, payload=%s", msg.topic, msg.payload)
-            topic_parts = msg.topic.split("/")
-            if len(topic_parts) >= 5 and topic_parts[0] == "02":
-                mqtt_username = topic_parts[1]
-                mac = topic_parts[2]
-                key = (mqtt_username, mac)
-                payload = decode_payload(msg.payload)
-                guard_active = key in _COMM_TEST_IN_PROGRESS
-                _LOGGER.debug(
-                    "COMM-TEST handler: topic=%s, payload='%s', device=%s/%s, guard_active=%s",
-                    msg.topic,
-                    payload,
-                    mqtt_username,
-                    mac,
-                    guard_active,
-                )
-                if payload == "COMM-TEST" and not guard_active:
-                    _LOGGER.debug(
-                        "COMM-TEST handler: spawning reflection for %s/%s",
-                        mqtt_username,
-                        mac,
-                    )
-                    _COMM_TEST_IN_PROGRESS.add(key)
-                    hass.async_create_background_task(
-                        _do_comm_test_reflect(hass, mqtt_username, mac, key),
-                        name=f"{DOMAIN}_comm_test_reflect_{mqtt_username}_{mac}",
-                    )
-                    hass.async_create_background_task(
-                        _do_comm_test_refresh(hass, mqtt_username, mac),
-                        name=f"{DOMAIN}_comm_test_refresh_{mqtt_username}_{mac}",
-                    )
-
-        remove_sub = await mqtt.async_subscribe(
-            hass, f"02/+/+/{NAMESPACE_SET}/{TOPIC_COMM_TEST}", async_comm_test_reflect
-        )
-        entry.async_on_unload(remove_sub)
-        _LOGGER.info("COMM-TEST reflector subscribed to 02/+/+/S/XX")
 
     # Register services once
     def _encode_day_schedule(day_name: str, setpoints: list) -> str:
@@ -587,6 +592,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "clear_holiday",
             ):
                 hass.services.async_remove(DOMAIN, service_name)
-            # Reset the one-shot guard so a future entry can recreate the reflector
-            hass.data[DOMAIN].pop("_comm_test_reflector_active", None)
     return unload_ok
