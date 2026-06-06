@@ -38,6 +38,7 @@ from .const import (
     SUB_SLOT_SHIFT,
     SYNC_TEMP_MODE,
     TARGET_TEMP_STEP,
+    TEMP_BYTE_SUB_SLOT_MASK,
     TEMP_BYTE_VALUE_MASK,
     TOPIC_CURRENT_TEMP,
     TOPIC_OPERATING_MODE,
@@ -283,7 +284,7 @@ class CometWifiClimate(ClimateEntity):
 
                 # Decode Temperature: bits 7:6 carry the 10-min sub-slot offset;
                 # bits 5:0 carry the raw temperature value (celsius * 2).
-                sub_slot = (temp_byte >> SUB_SLOT_SHIFT) & 0x03
+                sub_slot = (temp_byte & TEMP_BYTE_SUB_SLOT_MASK) >> SUB_SLOT_SHIFT
                 total_minutes = base_minutes + sub_slot * SUB_SLOT_MINUTES
                 hours = total_minutes // 60
                 mins = total_minutes % 60
