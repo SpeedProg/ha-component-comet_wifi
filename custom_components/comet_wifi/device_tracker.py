@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, EVENT_DEVICE_SEEN, OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT
+from .const import DOMAIN, EVENT_TELEMETRY, OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,10 +94,10 @@ class CometWifiDeviceTracker(TrackerEntity):
         }
 
     async def async_added_to_hass(self) -> None:
-        """Listen for device seen events and start periodic offline check."""
+        """Listen for telemetry events and start periodic offline check."""
         self.async_on_remove(
             self.hass.bus.async_listen(
-                EVENT_DEVICE_SEEN, self._handle_device_seen
+                EVENT_TELEMETRY, self._handle_telemetry
             )
         )
 
@@ -110,10 +110,12 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._is_online = False
 
     @callback
-    def _handle_device_seen(self, event: Event) -> None:
+    def _handle_telemetry(self, event: Event) -> None:
         if event.data.get("mac") != self._mac:
             return
-        if event.data.get("comm_loss"):
+        suffix = event.data.get("suffix", "")
+        payload = event.data.get("payload_raw", "")
+        if suffix == "XX" and payload == "COMM-LOSS":
             self._mark_offline()
         else:
             self._update_last_seen()

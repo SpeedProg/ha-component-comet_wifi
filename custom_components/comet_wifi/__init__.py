@@ -11,7 +11,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -31,6 +31,7 @@ from .const import (
     DEFAULT_MAC_OFFSETS,
     DISCOVERY_TOPIC_WILDCARD,
     DOMAIN,
+    EVENT_TELEMETRY,
     MAX_SCHEDULE_SETPOINTS_PER_DAY,
     NAMESPACE_SET,
     NAMESPACE_VALUE,
@@ -336,10 +337,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     mac = entry.data["mac_address"]
     _LOGGER.info("Comet Wi-Fi config entry set up for %s/%s", mqtt_username, mac)
 
-    # Subscribe to firmware version to update Device Registry
+    # Listen for firmware version telemetry to update Device Registry
     @callback
-    def async_firmware_received(msg: ReceiveMessage) -> None:
-        payload = decode_payload(msg.payload)
+    def async_firmware_from_telemetry(event: Event) -> None:
+        if event.data.get("mac") != mac:
+            return
+        if event.data.get("suffix") != TOPIC_FIRMWARE_VERSION:
+            return
+        payload = event.data.get("payload_raw", "")
         try:
             val = bytes.fromhex(payload).decode("ascii").strip()
             _LOGGER.info("Decoded firmware version for %s: %s", mqtt_username, val)
@@ -353,11 +358,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             )
 
     entry.async_on_unload(
-        await mqtt.async_subscribe(
-            hass,
-            make_topic("+", mac, NAMESPACE_VALUE, TOPIC_FIRMWARE_VERSION),
-            async_firmware_received,
-        )
+        hass.bus.async_listen(EVENT_TELEMETRY, async_firmware_from_telemetry)
     )
 
     # Register services once

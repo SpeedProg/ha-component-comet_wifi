@@ -5,7 +5,7 @@ from datetime import timedelta
 DOMAIN = "comet_wifi"
 
 # Event bus event types
-EVENT_DEVICE_SEEN = "comet_wifi_device_seen"
+EVENT_TELEMETRY = "comet_wifi_telemetry"
 
 # Topic topology namespaces
 NAMESPACE_SET = "S"
