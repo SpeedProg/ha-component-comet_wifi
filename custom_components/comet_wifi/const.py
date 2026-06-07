@@ -4,6 +4,9 @@ from datetime import timedelta
 
 DOMAIN = "comet_wifi"
 
+# Shared state keys in hass.data[DOMAIN]
+WINDOW_CONFIG_KEY = "window_config"
+
 # Event bus event types
 EVENT_TELEMETRY = "comet_wifi_telemetry"
 
@@ -75,7 +78,9 @@ SYNC_MASK_B3 = 0x00000800  # WiFi RSSI Signal strength
 SYNC_MASK_B4 = 0x00001000  # Unknown — only #00000000 observed
 SYNC_MASK_B5 = 0x00002000  # Unknown — always #FF in all observations
 SYNC_MASK_B6 = 0x00004000  # Local IP Config Address
-SYNC_MASK_B7 = 0x00008000  # Time sync downlink topic (T/B7) — not a readable sensor register
+SYNC_MASK_B7 = (
+    0x00008000  # Time sync downlink topic (T/B7) — not a readable sensor register
+)
 SYNC_MASK_BA = 0x00000004  # Wi-Fi MAC Address
 SYNC_MASK_BB = 0x00000008  # Unknown — always #00 in all observations
 SYNC_MASK_BC = 0x00000010  # Unknown — always #FF in all observations
@@ -124,10 +129,10 @@ SYNC_ALL = (
 # Each Sub-ID topic gets an independent UTC offset (supports fractional hours
 # for any timezone, e.g. 5.5 for India, 5.75 for Nepal, 12.75 for Chatham).
 DEFAULT_MAC_OFFSETS: dict[str, float] = {
-    "000000000001": 2.0,   # CEST (UTC+2) — German local time
-    "000000000002": 1.0,   # BST (UTC+1)
-    "000000000003": -11.0, # UTC-11
-    "000000000004": -12.0, # IDLW (UTC-12) — device subscribes here
+    "000000000001": 2.0,  # CEST (UTC+2) — German local time
+    "000000000002": 1.0,  # BST (UTC+1)
+    "000000000003": -11.0,  # UTC-11
+    "000000000004": -12.0,  # IDLW (UTC-12) — device subscribes here
 }
 
 # Weekly Heating Schedule calculations
@@ -147,7 +152,15 @@ DEFAULT_MAC_OFFSETS: dict[str, float] = {
 #   slot_byte = 1*36 + (620//40) = 36+15 = 51 = 0x33
 #   sub_slot  = (620%40)//10 = 2  → bits = 0b10 → 0x80
 #   temp_byte = 0x80 | (41) = 0x80 | 0x29 = 0xA9
-DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+DAYS_OF_WEEK = [
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+]
 SCHEDULE_TOPICS = ["A8", "A9", "AA", "AB", "AC", "AD", "AE"]
 MAX_SCHEDULE_SETPOINTS_PER_DAY = 9
 SLOTS_PER_DAY = 36  # time slots per day (24*60 / 40 = 36)

@@ -2,7 +2,6 @@
 
 import logging
 
-from homeassistant.components import mqtt
 from homeassistant.components.number import NumberEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
@@ -11,7 +10,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
-    DEFAULT_SENSITIVITY,
+    DEFAULT_WINDOW_DURATION,
     DOMAIN,
     EVENT_TELEMETRY,
     MAX_TEMP_OFFSET,
@@ -19,7 +18,6 @@ from .const import (
     MIN_TEMP_OFFSET,
     MIN_WINDOW_DURATION,
     NAMESPACE_SET,
-    REVERSE_SENSITIVITY_MAP,
     SENSITIVITY_MIDDLE,
     STEP_TEMP_OFFSET,
     STEP_WINDOW_DURATION,
@@ -28,6 +26,7 @@ from .const import (
     TOPIC_SYNC,
     TOPIC_TEMP_OFFSET,
     TOPIC_WINDOW_CONFIG,
+    WINDOW_CONFIG_KEY,
 )
 from .helpers import async_publish_safe, make_topic
 
@@ -162,9 +161,9 @@ class CometWifiTempOffset(NumberEntity):
 class CometWifiWindowDuration(NumberEntity):
     """Window Open Duration configuration (10 to 60 minutes).
 
-    This entity subscribes to the same A5 topic as CometWifiWindowSensitivity and
-    caches the last-known sensitivity byte so it can construct a valid combined
-    payload without coupling to the sibling entity via a magic entity-ID string.
+    Shares window config state with CometWifiWindowSensitivity via hass.data so
+    both entities always see each other's latest value when constructing the
+    combined A5 payload.
     """
 
     _attr_has_entity_name = True
@@ -191,11 +190,6 @@ class CometWifiWindowDuration(NumberEntity):
         self._device_name = name
 
         self._native_value: float | None = None
-        # Cache the last-seen sensitivity byte to include it when writing duration.
-        # Defaults to SENSITIVITY_MIDDLE so writes are safe before a telemetry message arrives.
-        self._sensitivity_byte: str = REVERSE_SENSITIVITY_MAP.get(
-            DEFAULT_SENSITIVITY, SENSITIVITY_MIDDLE
-        )
 
     @property
     def unique_id(self) -> str:
@@ -218,6 +212,16 @@ class CometWifiWindowDuration(NumberEntity):
     async def async_added_to_hass(self) -> None:
         """Listen for telemetry events for Window Open Config."""
 
+        # Initialize shared window config dict for this device
+        self.hass.data.setdefault(DOMAIN, {}).setdefault(WINDOW_CONFIG_KEY, {})
+        self.hass.data[DOMAIN][WINDOW_CONFIG_KEY].setdefault(
+            self._mac,
+            {
+                "sensitivity_byte": SENSITIVITY_MIDDLE,
+                "duration_minutes": DEFAULT_WINDOW_DURATION,
+            },
+        )
+
         @callback
         def async_telemetry_received(event: Event) -> None:
             if event.data.get("mac") != self._mac:
@@ -227,19 +231,23 @@ class CometWifiWindowDuration(NumberEntity):
             payload = event.data.get("payload_raw", "")
             if len(payload) >= 4:
                 try:
-                    # Parse both fields so writes stay consistent without querying sibling entity
-                    self._sensitivity_byte = payload[0:2]
-                    self._native_value = float(int(payload[2:4], 16))
+                    sensitivity_byte = payload[0:2]
+                    duration_minutes = int(payload[2:4], 16)
+                    self.hass.data[DOMAIN][WINDOW_CONFIG_KEY][self._mac].update(
+                        {
+                            "sensitivity_byte": sensitivity_byte,
+                            "duration_minutes": duration_minutes,
+                        }
+                    )
+                    self._native_value = float(duration_minutes)
                     _LOGGER.debug(
                         "Window duration updated: %s, sensitivity: %s",
                         self._native_value,
-                        self._sensitivity_byte,
+                        sensitivity_byte,
                     )
                     self.async_write_ha_state()
                 except ValueError:
-                    _LOGGER.error(
-                        "Invalid window config duration payload: %s", payload
-                    )
+                    _LOGGER.error("Invalid window config duration payload: %s", payload)
 
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
@@ -249,8 +257,11 @@ class CometWifiWindowDuration(NumberEntity):
         """Set new window open duration."""
         duration_minutes = int(value)
         dur_byte = f"{duration_minutes:02X}"
-        # Use cached sensitivity byte — avoids magic entity-ID lookup on sibling entity
-        payload = f"#{self._sensitivity_byte}{dur_byte}"
+        shared_config = (
+            self.hass.data.get(DOMAIN, {}).get(WINDOW_CONFIG_KEY, {}).get(self._mac, {})
+        )
+        sensitivity_byte = shared_config.get("sensitivity_byte", SENSITIVITY_MIDDLE)
+        payload = f"#{sensitivity_byte}{dur_byte}"
 
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG

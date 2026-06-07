@@ -2,7 +2,6 @@
 
 import logging
 
-from homeassistant.components import mqtt
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
@@ -23,6 +22,7 @@ from .const import (
     SYNC_WINDOW_CONFIG,
     TOPIC_SYNC,
     TOPIC_WINDOW_CONFIG,
+    WINDOW_CONFIG_KEY,
 )
 from .helpers import async_publish_safe, make_topic
 
@@ -47,9 +47,9 @@ async def async_setup_entry(
 class CometWifiWindowSensitivity(SelectEntity):
     """Dropdown selector for Window Open Sensitivity.
 
-    This entity subscribes to the same A5 topic as CometWifiWindowDuration and
-    caches the last-known duration so it can construct a valid combined payload
-    without coupling to the sibling entity via a magic entity-ID string.
+    Shares window config state with CometWifiWindowDuration via hass.data so
+    both entities always see each other's latest value when constructing the
+    combined A5 payload.
     """
 
     _attr_has_entity_name = True
@@ -73,9 +73,6 @@ class CometWifiWindowSensitivity(SelectEntity):
         self._device_name = name
 
         self._current_option: str | None = None
-        # Cache the last-seen duration to include it when writing sensitivity.
-        # Defaults to DEFAULT_WINDOW_DURATION so writes are safe before telemetry arrives.
-        self._duration_minutes: int = DEFAULT_WINDOW_DURATION
 
     @property
     def unique_id(self) -> str:
@@ -98,6 +95,16 @@ class CometWifiWindowSensitivity(SelectEntity):
     async def async_added_to_hass(self) -> None:
         """Listen for telemetry events for Window Open Config."""
 
+        # Initialize shared window config dict for this device
+        self.hass.data.setdefault(DOMAIN, {}).setdefault(WINDOW_CONFIG_KEY, {})
+        self.hass.data[DOMAIN][WINDOW_CONFIG_KEY].setdefault(
+            self._mac,
+            {
+                "sensitivity_byte": SENSITIVITY_MIDDLE,
+                "duration_minutes": DEFAULT_WINDOW_DURATION,
+            },
+        )
+
         @callback
         def async_telemetry_received(event: Event) -> None:
             if event.data.get("mac") != self._mac:
@@ -107,9 +114,14 @@ class CometWifiWindowSensitivity(SelectEntity):
             payload = event.data.get("payload_raw", "")
             if len(payload) >= 4:
                 try:
-                    # Parse both fields so writes stay consistent without querying sibling entity
                     sens_byte = payload[0:2]
-                    self._duration_minutes = int(payload[2:4], 16)
+                    duration_minutes = int(payload[2:4], 16)
+                    self.hass.data[DOMAIN][WINDOW_CONFIG_KEY][self._mac].update(
+                        {
+                            "sensitivity_byte": sens_byte,
+                            "duration_minutes": duration_minutes,
+                        }
+                    )
                     self._current_option = SENSITIVITY_MAP.get(
                         sens_byte, DEFAULT_SENSITIVITY
                     )
@@ -131,9 +143,14 @@ class CometWifiWindowSensitivity(SelectEntity):
         if option not in SENSITIVITY_OPTIONS:
             raise vol.Invalid(f"Invalid sensitivity option: {option}")
 
-        # Use cached duration — avoids magic entity-ID lookup on sibling entity
+        shared_config = (
+            self.hass.data.get(DOMAIN, {}).get(WINDOW_CONFIG_KEY, {}).get(self._mac, {})
+        )
+        duration_minutes = shared_config.get(
+            "duration_minutes", DEFAULT_WINDOW_DURATION
+        )
         sens_byte = REVERSE_SENSITIVITY_MAP.get(option, SENSITIVITY_MIDDLE)
-        dur_byte = f"{self._duration_minutes:02X}"
+        dur_byte = f"{duration_minutes:02X}"
         payload = f"#{sens_byte}{dur_byte}"
 
         topic = make_topic(
