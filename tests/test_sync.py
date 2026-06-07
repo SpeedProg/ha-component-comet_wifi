@@ -6,11 +6,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from comet_wifi import async_setup, async_setup_entry
 from comet_wifi.climate import CometWifiClimate
 from comet_wifi.const import (
+    DEFAULT_WINDOW_DURATION,
+    DOMAIN,
+    SENSITIVITY_MIDDLE,
     SYNC_ALL,
     SYNC_OFFSET,
     SYNC_SETTINGS,
     SYNC_TEMP_MODE,
     SYNC_WINDOW_CONFIG,
+    WINDOW_CONFIG_KEY,
 )
 from comet_wifi.number import CometWifiTempOffset, CometWifiWindowDuration
 from comet_wifi.select import CometWifiWindowSensitivity
@@ -109,7 +113,7 @@ async def test_temp_offset_sync() -> None:
     )
 
     with patch(
-        "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         # Happy Path: Set offset to +1.5 C (3 = 03)
         await offset.async_set_native_value(1.5)
@@ -135,6 +139,17 @@ async def test_window_duration_sync() -> None:
     """Test that setting window open duration publishes SYNC_WINDOW_CONFIG formatted payload."""
     hass = MagicMock()
     entry = MagicMock()
+    mac = "001122334455"
+    hass.data = {
+        DOMAIN: {
+            WINDOW_CONFIG_KEY: {
+                mac: {
+                    "sensitivity_byte": SENSITIVITY_MIDDLE,
+                    "duration_minutes": DEFAULT_WINDOW_DURATION,
+                }
+            }
+        }
+    }
 
     duration = CometWifiWindowDuration(
         hass=hass,
@@ -146,7 +161,7 @@ async def test_window_duration_sync() -> None:
 
     # Use default sensitivity cached: Middle -> 08
     with patch(
-        "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         # Happy Path: Set duration to 45 minutes (0x2D)
         await duration.async_set_native_value(45.0)
@@ -172,6 +187,17 @@ async def test_window_sensitivity_sync() -> None:
     """Test that setting window open sensitivity publishes SYNC_WINDOW_CONFIG formatted payload."""
     hass = MagicMock()
     entry = MagicMock()
+    mac_sens = "001122334455"
+    hass.data = {
+        DOMAIN: {
+            WINDOW_CONFIG_KEY: {
+                mac_sens: {
+                    "sensitivity_byte": SENSITIVITY_MIDDLE,
+                    "duration_minutes": DEFAULT_WINDOW_DURATION,
+                }
+            }
+        }
+    }
 
     sensitivity = CometWifiWindowSensitivity(
         hass=hass,
@@ -183,7 +209,7 @@ async def test_window_sensitivity_sync() -> None:
 
     # Use default duration cached: 30 minutes -> 1E
     with patch(
-        "comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         # Happy Path: Set sensitivity to Insensitive (0C)
         await sensitivity.async_select_option("Insensitive")
@@ -334,9 +360,7 @@ async def test_comm_test_boot_sync() -> None:
     with (
         patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock),
         patch("comet_wifi.mqtt.async_subscribe", side_effect=mock_subscribe),
-        patch(
-            "comet_wifi.async_track_utc_time_change", return_value=MagicMock()
-        ),
+        patch("comet_wifi.async_track_utc_time_change", return_value=MagicMock()),
     ):
         await async_setup(hass, {})
 

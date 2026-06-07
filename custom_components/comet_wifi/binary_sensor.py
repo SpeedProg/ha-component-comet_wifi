@@ -116,9 +116,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
                         "target_temperature": temp,
                     }
                 except ValueError:
-                    _LOGGER.error(
-                        "Invalid holiday configuration payload: %s", hex_str
-                    )
+                    _LOGGER.error("Invalid holiday configuration payload: %s", hex_str)
             else:
                 self._is_on = False
                 self._attributes = {}

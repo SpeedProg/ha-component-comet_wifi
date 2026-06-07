@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.const import DOMAIN, EVENT_TELEMETRY, OFFLINE_TIMEOUT
+from comet_wifi.const import EVENT_TELEMETRY, OFFLINE_TIMEOUT
 from comet_wifi.device_tracker import CometWifiDeviceTracker
 from homeassistant.components.device_tracker import SourceType
 import pytest

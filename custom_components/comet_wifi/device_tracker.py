@@ -96,9 +96,7 @@ class CometWifiDeviceTracker(TrackerEntity):
     async def async_added_to_hass(self) -> None:
         """Listen for telemetry events and start periodic offline check."""
         self.async_on_remove(
-            self.hass.bus.async_listen(
-                EVENT_TELEMETRY, self._handle_telemetry
-            )
+            self.hass.bus.async_listen(EVENT_TELEMETRY, self._handle_telemetry)
         )
 
         self.async_on_remove(

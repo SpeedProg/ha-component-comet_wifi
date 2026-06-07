@@ -32,7 +32,9 @@ async def test_holiday_sensor() -> None:
 
     # Happy Path: Active holiday mode
     with patch.object(sensor, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "A7", "0C01061A001E061A15"))
+        listen_callback(
+            make_telemetry_event("001122334455", "A7", "0C01061A001E061A15")
+        )
         assert sensor.is_on is True
         assert sensor.extra_state_attributes["start_date"] == "2026-06-01 12:00"
         assert sensor.extra_state_attributes["end_date"] == "2026-06-30 00:00"
@@ -40,6 +42,8 @@ async def test_holiday_sensor() -> None:
 
     # Happy Path: Cleared holiday mode (all Fs)
     with patch.object(sensor, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "A7", "FFFFFFFFFFFFFFFFFF"))
+        listen_callback(
+            make_telemetry_event("001122334455", "A7", "FFFFFFFFFFFFFFFFFF")
+        )
         assert sensor.is_on is False
         assert sensor.extra_state_attributes == {}

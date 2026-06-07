@@ -2,7 +2,14 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.const import SYNC_OFFSET, SYNC_WINDOW_CONFIG
+from comet_wifi.const import (
+    DEFAULT_WINDOW_DURATION,
+    DOMAIN,
+    SENSITIVITY_MIDDLE,
+    SYNC_OFFSET,
+    SYNC_WINDOW_CONFIG,
+    WINDOW_CONFIG_KEY,
+)
 from comet_wifi.number import CometWifiTempOffset, CometWifiWindowDuration
 import pytest
 
@@ -12,6 +19,22 @@ def make_telemetry_event(mac: str, suffix: str, payload_raw: str) -> MagicMock:
     event = MagicMock()
     event.data = {"mac": mac, "suffix": suffix, "payload_raw": payload_raw}
     return event
+
+
+def init_hass_shared(mac: str) -> MagicMock:
+    """Set up hass with shared window config state in hass.data."""
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            WINDOW_CONFIG_KEY: {
+                mac: {
+                    "sensitivity_byte": SENSITIVITY_MIDDLE,
+                    "duration_minutes": DEFAULT_WINDOW_DURATION,
+                }
+            }
+        }
+    }
+    return hass
 
 
 @pytest.mark.asyncio
@@ -42,7 +65,7 @@ async def test_temp_offset_set_positive() -> None:
     )
 
     with patch(
-        "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         await offset.async_set_native_value(1.5)
 
@@ -69,7 +92,7 @@ async def test_temp_offset_set_negative() -> None:
     )
 
     with patch(
-        "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         await offset.async_set_native_value(-3.0)
 
@@ -120,58 +143,13 @@ async def test_temp_offset_subscription_callback() -> None:
 
 
 @pytest.mark.asyncio
-async def test_window_duration_attributes() -> None:
-    """Test basic attributes of the window duration entity."""
-    hass = MagicMock()
-    entry = MagicMock()
-
-    duration = CometWifiWindowDuration(
-        hass, entry, "test_device", "001122334455", "Test Thermostat"
-    )
-
-    assert duration.name == "Window Open Duration"
-    assert duration.unique_id == "001122334455_window_duration"
-    assert duration.native_min_value == 10.0
-    assert duration.native_max_value == 60.0
-    assert duration.native_step == 1.0
-
-
-@pytest.mark.asyncio
-async def test_window_duration_set_value() -> None:
-    """Test setting window duration publishes combined payload with cached sensitivity."""
-    hass = MagicMock()
-    entry = MagicMock()
-
-    duration = CometWifiWindowDuration(
-        hass, entry, "test_device", "001122334455", "Test Thermostat"
-    )
-
-    with patch(
-        "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
-    ) as mock_publish:
-        await duration.async_set_native_value(45.0)
-
-        # Default sensitivity is "Middle" → 0x08, 45 min = 0x2D
-        mock_publish.assert_any_call(
-            hass, "02/test_device/001122334455/S/A5", "#082D", qos=1, retain=False
-        )
-        mock_publish.assert_any_call(
-            hass,
-            "02/test_device/001122334455/S/AF",
-            f"#{SYNC_WINDOW_CONFIG:08X}",
-            qos=1,
-            retain=False,
-        )
-
-
-@pytest.mark.asyncio
 async def test_window_duration_subscription_callback() -> None:
     """Test that telemetry event updates duration and caches sensitivity."""
-    hass = MagicMock()
+    mac = "001122334455"
+    hass = init_hass_shared(mac)
     entry = MagicMock()
-
     duration = CometWifiWindowDuration(
-        hass, entry, "test_device", "001122334455", "Test Thermostat"
+        hass, entry, "test_device", mac, "Test Thermostat"
     )
 
     listen_callback = None
@@ -188,13 +166,47 @@ async def test_window_duration_subscription_callback() -> None:
 
     # Payload: sensitivity=0C (Insensitive), duration=30
     with patch.object(duration, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "A5", "0C1E"))
+        listen_callback(make_telemetry_event(mac, "A5", "0C1E"))
         assert duration.native_value == 30.0
         # Subsequent write should use cached 0C, not default 08
         with patch(
-            "comet_wifi.number.mqtt.async_publish", new_callable=AsyncMock
+            "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
         ) as mock_publish:
             await duration.async_set_native_value(45.0)
             mock_publish.assert_any_call(
                 hass, "02/test_device/001122334455/S/A5", "#0C2D", qos=1, retain=False
             )
+
+    assert duration.name == "Window Open Duration"
+    assert duration.unique_id == "001122334455_window_duration"
+    assert duration.native_min_value == 10.0
+    assert duration.native_max_value == 60.0
+    assert duration.native_step == 1.0
+
+
+@pytest.mark.asyncio
+async def test_window_duration_set_value() -> None:
+    """Test setting window duration publishes combined payload with cached sensitivity."""
+    hass = init_hass_shared("001122334455")
+    entry = MagicMock()
+
+    duration = CometWifiWindowDuration(
+        hass, entry, "test_device", "001122334455", "Test Thermostat"
+    )
+
+    with patch(
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+    ) as mock_publish:
+        await duration.async_set_native_value(45.0)
+
+        # Default sensitivity is "Middle" → 0x08, 45 min = 0x2D
+        mock_publish.assert_any_call(
+            hass, "02/test_device/001122334455/S/A5", "#082D", qos=1, retain=False
+        )
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/AF",
+            f"#{SYNC_WINDOW_CONFIG:08X}",
+            qos=1,
+            retain=False,
+        )

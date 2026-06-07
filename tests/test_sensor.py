@@ -1,7 +1,6 @@
 """Tests for the Eurotronic Comet Wi-Fi Sensor entities."""
 
 from datetime import datetime
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 from comet_wifi.sensor import (
@@ -172,7 +171,9 @@ async def test_local_ip_sensor() -> None:
 
     # Happy Path: valid IP config payload
     with patch.object(sensor, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "B6", "10C000020F0142190101"))
+        listen_callback(
+            make_telemetry_event("001122334455", "B6", "10C000020F0142190101")
+        )
         assert sensor.native_value == "192.0.2.15"
 
 
@@ -194,7 +195,11 @@ async def test_firmware_name_sensor() -> None:
     await sensor.async_added_to_hass()
 
     with patch.object(sensor, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "B1", "436F6D65742057696669205665722E20362E31"))
+        listen_callback(
+            make_telemetry_event(
+                "001122334455", "B1", "436F6D65742057696669205665722E20362E31"
+            )
+        )
         assert sensor.native_value == "Comet Wifi Ver. 6.1"
 
 
@@ -238,5 +243,9 @@ async def test_ap_security_sensor() -> None:
     await sensor.async_added_to_hass()
 
     with patch.object(sensor, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "BF", "5B575041322D50534B2D43434D505D5B4553535D"))
+        listen_callback(
+            make_telemetry_event(
+                "001122334455", "BF", "5B575041322D50534B2D43434D505D5B4553535D"
+            )
+        )
         assert sensor.native_value == "[WPA2-PSK-CCMP][ESS]"

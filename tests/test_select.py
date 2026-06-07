@@ -2,7 +2,13 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.const import SYNC_WINDOW_CONFIG
+from comet_wifi.const import (
+    DEFAULT_WINDOW_DURATION,
+    DOMAIN,
+    SENSITIVITY_MIDDLE,
+    SYNC_WINDOW_CONFIG,
+    WINDOW_CONFIG_KEY,
+)
 from comet_wifi.select import CometWifiWindowSensitivity
 import pytest
 
@@ -12,6 +18,22 @@ def make_telemetry_event(mac: str, suffix: str, payload_raw: str) -> MagicMock:
     event = MagicMock()
     event.data = {"mac": mac, "suffix": suffix, "payload_raw": payload_raw}
     return event
+
+
+def init_hass_shared(mac: str) -> MagicMock:
+    """Set up hass with shared window config state in hass.data."""
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            WINDOW_CONFIG_KEY: {
+                mac: {
+                    "sensitivity_byte": SENSITIVITY_MIDDLE,
+                    "duration_minutes": DEFAULT_WINDOW_DURATION,
+                }
+            }
+        }
+    }
+    return hass
 
 
 @pytest.mark.asyncio
@@ -32,7 +54,7 @@ async def test_window_sensitivity_attributes() -> None:
 @pytest.mark.asyncio
 async def test_window_sensitivity_select_option() -> None:
     """Test that selecting a sensitivity publishes combined payload with cached duration."""
-    hass = MagicMock()
+    hass = init_hass_shared("001122334455")
     entry = MagicMock()
 
     sens = CometWifiWindowSensitivity(
@@ -40,7 +62,7 @@ async def test_window_sensitivity_select_option() -> None:
     )
 
     with patch(
-        "comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         await sens.async_select_option("Insensitive")
 
@@ -60,7 +82,7 @@ async def test_window_sensitivity_select_option() -> None:
 @pytest.mark.asyncio
 async def test_window_sensitivity_select_off() -> None:
     """Test selecting Off sensitivity publishes correct payload."""
-    hass = MagicMock()
+    hass = init_hass_shared("001122334455")
     entry = MagicMock()
 
     sens = CometWifiWindowSensitivity(
@@ -68,7 +90,7 @@ async def test_window_sensitivity_select_off() -> None:
     )
 
     with patch(
-        "comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         await sens.async_select_option("Off")
 
@@ -81,11 +103,12 @@ async def test_window_sensitivity_select_off() -> None:
 @pytest.mark.asyncio
 async def test_window_sensitivity_subscription_callback() -> None:
     """Test that telemetry event updates current_option and caches duration."""
-    hass = MagicMock()
+    mac = "001122334455"
+    hass = init_hass_shared(mac)
     entry = MagicMock()
 
     sens = CometWifiWindowSensitivity(
-        hass, entry, "test_device", "001122334455", "Test Thermostat"
+        hass, entry, "test_device", mac, "Test Thermostat"
     )
 
     listen_callback = None
@@ -102,12 +125,11 @@ async def test_window_sensitivity_subscription_callback() -> None:
 
     # Payload: sensitivity=0C (Insensitive), duration=45
     with patch.object(sens, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "A5", "0C2D"))
+        listen_callback(make_telemetry_event(mac, "A5", "0C2D"))
         assert sens.current_option == "Insensitive"
-
         # Subsequent write should use cached duration 45 (0x2D), not default 30
         with patch(
-            "comet_wifi.select.mqtt.async_publish", new_callable=AsyncMock
+            "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
         ) as mock_publish:
             await sens.async_select_option("Very Sensitive")
             # Very Sensitive = 04, duration = 45 = 0x2D
