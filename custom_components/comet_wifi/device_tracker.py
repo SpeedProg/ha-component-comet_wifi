@@ -51,7 +51,7 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mac}"
+        self._unique_id = f"{mac}_tracker"
         self._device_name = name
 
         self._last_seen: datetime | None = None
@@ -60,7 +60,7 @@ class CometWifiDeviceTracker(TrackerEntity):
     @property
     def unique_id(self) -> str:
         """Return unique ID."""
-        return f"{self._unique_id}_tracker"
+        return self._unique_id
 
     @property
     def device_info(self) -> DeviceInfo:
