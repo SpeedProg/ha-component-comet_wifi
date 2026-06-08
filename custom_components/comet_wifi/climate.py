@@ -104,7 +104,6 @@ class CometWifiClimate(ClimateEntity):
         self._last_active_target_temp: float = DEFAULT_TARGET_TEMP
 
         # Telemetry debugging and schedules state
-        self._raw_payloads: dict[str, str] = {}
         # Each day maps to a list of {time: "HH:MM", temperature: float}
         self._schedules: dict[str, list[dict[str, str | float | int]]] = {
             day: [] for day in DAYS_OF_WEEK
@@ -169,7 +168,7 @@ class CometWifiClimate(ClimateEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return raw telemetry and schedule attributes."""
-        attrs: dict[str, Any] = {"raw_payloads": self._raw_payloads}
+        attrs: dict[str, Any] = {}
         for day in DAYS_OF_WEEK:
             attrs[f"schedule_{day}"] = self._schedules[day]
 
@@ -198,7 +197,6 @@ class CometWifiClimate(ClimateEntity):
             if len(topic_parts) >= 5:
                 suffix = topic_parts[-1]
                 payload_str = decode_payload(msg.payload)
-                self._raw_payloads[suffix] = payload_str
 
                 if suffix == TOPIC_TARGET_TEMP:
                     try:
