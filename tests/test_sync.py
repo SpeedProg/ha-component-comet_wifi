@@ -212,7 +212,7 @@ async def test_window_sensitivity_sync() -> None:
         "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         # Happy Path: Set sensitivity to Insensitive (0C)
-        await sensitivity.async_select_option("Insensitive")
+        await sensitivity.async_select_option("insensitive")
 
         mock_publish.assert_any_call(
             hass,
@@ -242,7 +242,6 @@ async def test_switch_toggle_sync() -> None:
         mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
-        entity_name="Child Lock",
         key="lock",
         bitmask=0x0400,
         on_payload="#0408000000",

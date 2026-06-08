@@ -53,28 +53,28 @@ async def test_operating_mode_sensor_states() -> None:
     # Test Case 1: Normal mode (Happy Path)
     with patch.object(sensor, "async_write_ha_state") as mock_write_state:
         listen_callback(make_telemetry_event("001122334455", "BD", "0000"))
-        assert sensor.native_value == "Normal"
+        assert sensor.native_value == "normal"
         mock_write_state.assert_called_once()
 
     # Test Case 2: Calibration Active (0x0006)
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback(make_telemetry_event("001122334455", "BD", "0006"))
-        assert sensor.native_value == "Calibration Active"
+        assert sensor.native_value == "calibration_active"
 
     # Test Case 3: Calibration Active (0x0007 - New Discovery)
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback(make_telemetry_event("001122334455", "BD", "0007"))
-        assert sensor.native_value == "Calibration Active"
+        assert sensor.native_value == "calibration_active"
 
     # Test Case 4: Keylock Active (0x0040 - Non-fault Status update)
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback(make_telemetry_event("001122334455", "BD", "0040"))
-        assert sensor.native_value == "Keylock Active"
+        assert sensor.native_value == "keylock_active"
 
-    # Test Case 5: Unmapped code (Edge Case) — should be Unknown Value with raw mode code in attributes
+    # Test Case 5: Unmapped code (Edge Case) — should be unknown with raw mode code in attributes
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback(make_telemetry_event("001122334455", "BD", "0099"))
-        assert sensor.native_value == "Unknown Value"
+        assert sensor.native_value == "unknown"
         assert sensor.extra_state_attributes is not None
         assert sensor.extra_state_attributes["raw_mode_code"] == "0099"
 

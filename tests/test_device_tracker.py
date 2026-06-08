@@ -19,7 +19,7 @@ async def test_device_tracker_attributes() -> None:
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    assert tracker.name == "Connectivity"
+    assert tracker.translation_key == "connectivity"
     assert tracker.unique_id == "001122334455_tracker"
     assert tracker.source_type == SourceType.ROUTER
     assert tracker.is_connected is False

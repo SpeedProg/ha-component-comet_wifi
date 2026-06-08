@@ -46,9 +46,9 @@ async def test_window_sensitivity_attributes() -> None:
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    assert sens.name == "Window Sensitivity"
+    assert sens.translation_key == "window_sensitivity"
     assert sens.unique_id == "001122334455_window_sensitivity"
-    assert sens.options == ["Very Sensitive", "Middle", "Insensitive", "Off"]
+    assert sens.options == ["very_sensitive", "middle", "insensitive", "off"]
 
 
 @pytest.mark.asyncio
@@ -64,7 +64,7 @@ async def test_window_sensitivity_select_option() -> None:
     with patch(
         "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
-        await sens.async_select_option("Insensitive")
+        await sens.async_select_option("insensitive")
 
         # Default duration is 30 minutes (0x1E), Insensitive = 0C
         mock_publish.assert_any_call(
@@ -92,7 +92,7 @@ async def test_window_sensitivity_select_off() -> None:
     with patch(
         "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
-        await sens.async_select_option("Off")
+        await sens.async_select_option("off")
 
         # Default duration is 30 minutes (0x1E), Off = 80
         mock_publish.assert_any_call(
@@ -126,12 +126,12 @@ async def test_window_sensitivity_subscription_callback() -> None:
     # Payload: sensitivity=0C (Insensitive), duration=45
     with patch.object(sens, "async_write_ha_state"):
         listen_callback(make_telemetry_event(mac, "A5", "0C2D"))
-        assert sens.current_option == "Insensitive"
+        assert sens.current_option == "insensitive"
         # Subsequent write should use cached duration 45 (0x2D), not default 30
         with patch(
             "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
         ) as mock_publish:
-            await sens.async_select_option("Very Sensitive")
+            await sens.async_select_option("very_sensitive")
             # Very Sensitive = 04, duration = 45 = 0x2D
             mock_publish.assert_any_call(
                 hass, "02/test_device/001122334455/S/A5", "#042D", qos=1, retain=False

@@ -47,7 +47,7 @@ async def test_temp_offset_attributes() -> None:
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    assert offset.name == "Temperature Offset"
+    assert offset.translation_key == "temp_offset"
     assert offset.unique_id == "001122334455_temp_offset"
     assert offset.native_min_value == -5.0
     assert offset.native_max_value == 5.0
@@ -177,7 +177,7 @@ async def test_window_duration_subscription_callback() -> None:
                 hass, "02/test_device/001122334455/S/A5", "#0C2D", qos=1, retain=False
             )
 
-    assert duration.name == "Window Open Duration"
+    assert duration.translation_key == "window_duration"
     assert duration.unique_id == "001122334455_window_duration"
     assert duration.native_min_value == 10.0
     assert duration.native_max_value == 60.0

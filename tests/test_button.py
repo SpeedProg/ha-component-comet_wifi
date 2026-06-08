@@ -17,7 +17,7 @@ async def test_clear_schedule_button_name_and_id() -> None:
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    assert button.name == "Clear Heating Schedules"
+    assert button.translation_key == "clear_schedule"
     assert button.unique_id == "001122334455_clear_schedule"
     assert button.icon == "mdi:calendar-remove"
 
@@ -66,7 +66,7 @@ async def test_factory_reset_button_name_and_id() -> None:
         hass, entry, "test_device", "001122334455", "Test Thermostat"
     )
 
-    assert button.name == "Factory Reset"
+    assert button.translation_key == "factory_reset"
     assert button.unique_id == "001122334455_factory_reset"
     assert button.icon == "mdi:factory"
 

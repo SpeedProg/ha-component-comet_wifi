@@ -27,7 +27,6 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
         mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
-        entity_name="Heating Schedule",
         key="schedule",
         bitmask=BIT_SCHEDULE,
         on_payload="#0020000000",
@@ -35,7 +34,7 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
         invert=True,
     )
 
-    assert switch.name == "Heating Schedule"
+    assert switch.translation_key == "schedule"
     assert switch.unique_id == "001122334455_schedule"
     assert switch.is_on is None
 
@@ -94,7 +93,6 @@ async def test_heating_schedule_switch_state_updates() -> None:
         mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
-        entity_name="Heating Schedule",
         key="schedule",
         bitmask=BIT_SCHEDULE,
         on_payload="#0020000000",
@@ -146,7 +144,6 @@ async def test_switch_optimistic_update() -> None:
         mqtt_username="test_device",
         mac="001122334455",
         name="Test Thermostat",
-        entity_name="Child Lock",
         key="lock",
         bitmask=0x0400,
         on_payload="#0408000000",
