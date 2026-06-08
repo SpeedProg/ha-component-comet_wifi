@@ -297,6 +297,31 @@ def _async_get_device_info(hass: HomeAssistant, entity_id: str) -> tuple[str, st
     return config_entry.data["mqtt_username"], config_entry.data["mac_address"]
 
 
+def _encode_day_schedule(day_name: str, setpoints: list) -> str:
+    """Encode a single day's schedule into a hex payload string."""
+    day_index = DAYS_OF_WEEK.index(day_name.lower())
+    sorted_setpoints = sorted(
+        setpoints, key=lambda s: s["time"].hour * 60 + s["time"].minute
+    )
+    hex_payload = ""
+    for s in sorted_setpoints:
+        t = s["time"]
+        temp = s["temperature"]
+        total_minutes = t.hour * 60 + t.minute
+        if total_minutes % SUB_SLOT_MINUTES != 0:
+            raise vol.Invalid(
+                f"Schedule time {t.strftime('%H:%M')} has unsupported minute value; "
+                f"must be a multiple of {SUB_SLOT_MINUTES} (i.e. :00, :10, :20, :30, :40, :50)"
+            )
+        time_byte = (day_index * SLOTS_PER_DAY) + (
+            total_minutes // SLOT_DURATION_MINUTES
+        )
+        sub_slot = (total_minutes % SLOT_DURATION_MINUTES) // SUB_SLOT_MINUTES
+        temp_byte = (sub_slot << SUB_SLOT_SHIFT) | int(temp * 2.0)
+        hex_payload += f"{time_byte:02X}{temp_byte:02X}"
+    return hex_payload
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Eurotronic Comet Wi-Fi config entry."""
     hass.data.setdefault(DOMAIN, {})
@@ -361,30 +386,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     # Register services once
-    def _encode_day_schedule(day_name: str, setpoints: list) -> str:
-        """Encode a single day's schedule into a hex payload string."""
-        day_index = DAYS_OF_WEEK.index(day_name.lower())
-        sorted_setpoints = sorted(
-            setpoints, key=lambda s: s["time"].hour * 60 + s["time"].minute
-        )
-        hex_payload = ""
-        for s in sorted_setpoints:
-            t = s["time"]
-            temp = s["temperature"]
-            total_minutes = t.hour * 60 + t.minute
-            if total_minutes % SUB_SLOT_MINUTES != 0:
-                raise vol.Invalid(
-                    f"Schedule time {t.strftime('%H:%M')} has unsupported minute value; "
-                    f"must be a multiple of {SUB_SLOT_MINUTES} (i.e. :00, :10, :20, :30, :40, :50)"
-                )
-            time_byte = (day_index * SLOTS_PER_DAY) + (
-                total_minutes // SLOT_DURATION_MINUTES
-            )
-            sub_slot = (total_minutes % SLOT_DURATION_MINUTES) // SUB_SLOT_MINUTES
-            temp_byte = (sub_slot << SUB_SLOT_SHIFT) | int(temp * 2.0)
-            hex_payload += f"{time_byte:02X}{temp_byte:02X}"
-        return hex_payload
-
     async def handle_set_schedule(call: ServiceCall):
         """Set heating schedule for one or more days."""
         entity_id = call.data["entity_id"]
