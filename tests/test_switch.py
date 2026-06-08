@@ -40,7 +40,7 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
 
     # Mock mqtt.async_publish
     with patch(
-        "comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         # Happy Path: Turn ON
         await switch.async_turn_on()
@@ -152,7 +152,7 @@ async def test_switch_optimistic_update() -> None:
     switch.entity_id = "switch.test_child_lock"
 
     with (
-        patch("comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock),
+        patch("comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock),
         patch.object(switch, "async_write_ha_state") as mock_write_state,
     ):
         # Happy Path: Turn ON optimistically

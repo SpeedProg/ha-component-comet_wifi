@@ -249,7 +249,7 @@ async def test_switch_toggle_sync() -> None:
     )
 
     with patch(
-        "comet_wifi.switch.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         # Happy Path: Turn switch ON
         await switch.async_turn_on()
