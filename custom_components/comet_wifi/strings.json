@@ -1,0 +1,128 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Configure Eurotronic Comet Wi-Fi",
+        "description": "Select a detected thermostat or choose manual entry to configure it.",
+        "data": {
+          "mqtt_username": "MQTT Username (e.g. 12345678)",
+          "mac_address": "MAC Address (e.g. F3A2942...)",
+          "name": "Device Name"
+        }
+      }
+    },
+    "error": {
+      "invalid_mqtt_username": "Invalid MQTT Username (must be an 8-character hex string)",
+      "invalid_mac": "Invalid MAC address format",
+      "already_configured": "Device is already configured"
+    },
+    "abort": {
+      "already_configured": "Device is already configured",
+      "invalid_discovery_info": "Received invalid discovery information from MQTT topic"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure Comet Wi-Fi Options",
+        "description": "Set the UTC offset for each time broadcast topic (supports fractional hours for any timezone).",
+        "data": {
+          "offset_000000000001": "Topic 01 UTC offset (e.g. 2.0 for CEST)",
+          "offset_000000000002": "Topic 02 UTC offset (e.g. 1.0 for BST)",
+          "offset_000000000003": "Topic 03 UTC offset",
+          "offset_000000000004": "Topic 04 UTC offset"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "holiday": {
+        "name": "Holiday mode"
+      }
+    },
+    "button": {
+      "clear_schedule": {
+        "name": "Clear heating schedules"
+      },
+      "factory_reset": {
+        "name": "Factory reset"
+      }
+    },
+    "device_tracker": {
+      "connectivity": {
+        "name": "Connectivity"
+      }
+    },
+    "number": {
+      "temp_offset": {
+        "name": "Temperature offset"
+      },
+      "window_duration": {
+        "name": "Window open duration"
+      }
+    },
+    "select": {
+      "window_sensitivity": {
+        "name": "Window sensitivity",
+        "state": {
+          "very_sensitive": "Very sensitive",
+          "middle": "Middle",
+          "insensitive": "Insensitive",
+          "off": "Off"
+        }
+      }
+    },
+    "sensor": {
+      "rssi": {
+        "name": "Signal strength"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "operating_mode": {
+        "name": "Operating mode",
+        "state": {
+          "normal": "Normal",
+          "calibration_active": "Calibration active",
+          "keylock_active": "Keylock active",
+          "window_open": "Window open",
+          "unknown": "Unknown value"
+        }
+      },
+      "device_clock": {
+        "name": "Device clock"
+      },
+      "local_ip": {
+        "name": "IP address"
+      },
+      "firmware_name": {
+        "name": "Firmware name"
+      },
+      "wifi_mac": {
+        "name": "MAC address"
+      },
+      "ap_security": {
+        "name": "Wi-Fi security"
+      }
+    },
+    "switch": {
+      "lock": {
+        "name": "Child lock"
+      },
+      "lock_plus": {
+        "name": "Keylock plus"
+      },
+      "rotate": {
+        "name": "Screen rotation"
+      },
+      "timechange": {
+        "name": "Auto timechange"
+      },
+      "schedule": {
+        "name": "Heating schedule"
+      }
+    }
+  }
+}

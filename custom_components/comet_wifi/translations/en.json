@@ -35,5 +35,94 @@
         }
       }
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "holiday": {
+        "name": "Holiday mode"
+      }
+    },
+    "button": {
+      "clear_schedule": {
+        "name": "Clear heating schedules"
+      },
+      "factory_reset": {
+        "name": "Factory reset"
+      }
+    },
+    "device_tracker": {
+      "connectivity": {
+        "name": "Connectivity"
+      }
+    },
+    "number": {
+      "temp_offset": {
+        "name": "Temperature offset"
+      },
+      "window_duration": {
+        "name": "Window open duration"
+      }
+    },
+    "select": {
+      "window_sensitivity": {
+        "name": "Window sensitivity",
+        "state": {
+          "very_sensitive": "Very sensitive",
+          "middle": "Middle",
+          "insensitive": "Insensitive",
+          "off": "Off"
+        }
+      }
+    },
+    "sensor": {
+      "rssi": {
+        "name": "Signal strength"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "operating_mode": {
+        "name": "Operating mode",
+        "state": {
+          "normal": "Normal",
+          "calibration_active": "Calibration active",
+          "keylock_active": "Keylock active",
+          "window_open": "Window open",
+          "unknown": "Unknown value"
+        }
+      },
+      "device_clock": {
+        "name": "Device clock"
+      },
+      "local_ip": {
+        "name": "IP address"
+      },
+      "firmware_name": {
+        "name": "Firmware name"
+      },
+      "wifi_mac": {
+        "name": "MAC address"
+      },
+      "ap_security": {
+        "name": "Wi-Fi security"
+      }
+    },
+    "switch": {
+      "lock": {
+        "name": "Child lock"
+      },
+      "lock_plus": {
+        "name": "Keylock plus"
+      },
+      "rotate": {
+        "name": "Screen rotation"
+      },
+      "timechange": {
+        "name": "Auto timechange"
+      },
+      "schedule": {
+        "name": "Heating schedule"
+      }
+    }
   }
 }
