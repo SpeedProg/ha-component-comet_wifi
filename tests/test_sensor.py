@@ -1,5 +1,6 @@
 """Tests for the Eurotronic Comet Wi-Fi Sensor entities."""
 
+from collections.abc import Callable
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
@@ -12,6 +13,7 @@ from comet_wifi.sensor import (
     CometWifiOperatingMode,
     CometWifiWifiMac,
 )
+from homeassistant.core import Event
 import pytest
 
 
@@ -36,9 +38,9 @@ async def test_operating_mode_sensor_states() -> None:
         name="Test Thermostat",
     )
 
-    listen_callback = None
+    listen_callback: Callable[[Event], None] | None = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_listen(event_type: str, callback_func: Callable[[Event], None]) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
@@ -73,6 +75,7 @@ async def test_operating_mode_sensor_states() -> None:
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback(make_telemetry_event("001122334455", "BD", "0099"))
         assert sensor.native_value == "Unknown Value"
+        assert sensor.extra_state_attributes is not None
         assert sensor.extra_state_attributes["raw_mode_code"] == "0099"
 
 
@@ -90,9 +93,9 @@ async def test_battery_sensor() -> None:
         name="Test Thermostat",
     )
 
-    listen_callback = None
+    listen_callback: Callable[[Event], None] | None = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_listen(event_type: str, callback_func: Callable[[Event], None]) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
@@ -131,15 +134,17 @@ async def test_device_clock_sensor() -> None:
     entry = MagicMock()
     sensor = CometWifiDeviceClock(hass, entry, "test_device", "001122334455", "Test")
 
-    listen_callback = None
+    listen_callback: Callable[[Event], None] | None = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_listen(event_type: str, callback_func: Callable[[Event], None]) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
     hass.bus.async_listen = MagicMock(side_effect=mock_listen)
     await sensor.async_added_to_hass()
+
+    assert listen_callback is not None
 
     # Happy Path: valid clock payload
     with patch.object(sensor, "async_write_ha_state"):
@@ -159,15 +164,17 @@ async def test_local_ip_sensor() -> None:
     entry = MagicMock()
     sensor = CometWifiLocalIP(hass, entry, "test_device", "001122334455", "Test")
 
-    listen_callback = None
+    listen_callback: Callable[[Event], None] | None = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_listen(event_type: str, callback_func: Callable[[Event], None]) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
     hass.bus.async_listen = MagicMock(side_effect=mock_listen)
     await sensor.async_added_to_hass()
+
+    assert listen_callback is not None
 
     # Happy Path: valid IP config payload
     with patch.object(sensor, "async_write_ha_state"):
@@ -184,15 +191,17 @@ async def test_firmware_name_sensor() -> None:
     entry = MagicMock()
     sensor = CometWifiFirmwareName(hass, entry, "test_device", "001122334455", "Test")
 
-    listen_callback = None
+    listen_callback: Callable[[Event], None] | None = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_listen(event_type: str, callback_func: Callable[[Event], None]) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
     hass.bus.async_listen = MagicMock(side_effect=mock_listen)
     await sensor.async_added_to_hass()
+
+    assert listen_callback is not None
 
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback(
@@ -210,15 +219,17 @@ async def test_wifi_mac_sensor() -> None:
     entry = MagicMock()
     sensor = CometWifiWifiMac(hass, entry, "test_device", "001122334455", "Test")
 
-    listen_callback = None
+    listen_callback: Callable[[Event], None] | None = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_listen(event_type: str, callback_func: Callable[[Event], None]) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
     hass.bus.async_listen = MagicMock(side_effect=mock_listen)
     await sensor.async_added_to_hass()
+
+    assert listen_callback is not None
 
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback(make_telemetry_event("001122334455", "BA", "00:11:22:33:44:55"))
@@ -232,15 +243,17 @@ async def test_ap_security_sensor() -> None:
     entry = MagicMock()
     sensor = CometWifiAPSecurity(hass, entry, "test_device", "001122334455", "Test")
 
-    listen_callback = None
+    listen_callback: Callable[[Event], None] | None = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_listen(event_type: str, callback_func: Callable[[Event], None]) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
     hass.bus.async_listen = MagicMock(side_effect=mock_listen)
     await sensor.async_added_to_hass()
+
+    assert listen_callback is not None
 
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback(
