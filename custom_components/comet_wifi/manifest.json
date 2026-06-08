@@ -1,9 +1,10 @@
 {
   "domain": "comet_wifi",
   "name": "Eurotronic Comet Wi-Fi",
-  "codeowners": [],
+  "codeowners": ["@SpeedProg"],
   "config_flow": true,
   "integration_type": "device",
+  "documentation": "https://github.com/SpeedProg/ha-component-comet_wifi",
   "dependencies": ["mqtt", "http", "frontend"],
   "mqtt": [
     "02/+/+/V/#"
