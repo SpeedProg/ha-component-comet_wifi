@@ -52,7 +52,7 @@ class CometWifiClearScheduleButton(ButtonEntity):
     """
 
     _attr_has_entity_name = True
-    _attr_name = "Clear Heating Schedules"
+    _attr_translation_key = "clear_schedule"
     _attr_icon = "mdi:calendar-remove"
 
     def __init__(
@@ -125,7 +125,7 @@ class CometWifiDeprovisionButton(ButtonEntity):
     """
 
     _attr_has_entity_name = True
-    _attr_name = "Factory Reset"
+    _attr_translation_key = "factory_reset"
     _attr_icon = "mdi:factory"
 
     def __init__(

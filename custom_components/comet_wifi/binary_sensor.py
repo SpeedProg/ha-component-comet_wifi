@@ -35,7 +35,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
     """Binary sensor representing whether holiday mode is active."""
 
     _attr_has_entity_name = True
-    _attr_name = "Holiday Mode"
+    _attr_translation_key = "holiday"
     _attr_device_class = BinarySensorDeviceClass.RUNNING
     _attr_icon = "mdi:calendar-heart"
 

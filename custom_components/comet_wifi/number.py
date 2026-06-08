@@ -55,7 +55,7 @@ class CometWifiTempOffset(NumberEntity):
     """Temperature Calibration Offset entity (-5.0°C to +5.0°C)."""
 
     _attr_has_entity_name = True
-    _attr_name = "Temperature Offset"
+    _attr_translation_key = "temp_offset"
     _attr_native_min_value = MIN_TEMP_OFFSET
     _attr_native_max_value = MAX_TEMP_OFFSET
     _attr_native_step = STEP_TEMP_OFFSET
@@ -167,7 +167,7 @@ class CometWifiWindowDuration(NumberEntity):
     """
 
     _attr_has_entity_name = True
-    _attr_name = "Window Open Duration"
+    _attr_translation_key = "window_duration"
     _attr_native_min_value = MIN_WINDOW_DURATION
     _attr_native_max_value = MAX_WINDOW_DURATION
     _attr_native_step = STEP_WINDOW_DURATION

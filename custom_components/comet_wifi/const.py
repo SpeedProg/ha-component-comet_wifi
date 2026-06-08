@@ -215,15 +215,15 @@ SENSITIVITY_MIDDLE = "08"
 SENSITIVITY_INSENSITIVE = "0C"
 SENSITIVITY_OFF = "80"
 
-SENSITIVITY_OPTIONS = ["Very Sensitive", "Middle", "Insensitive", "Off"]
+SENSITIVITY_OPTIONS = ["very_sensitive", "middle", "insensitive", "off"]
 SENSITIVITY_MAP = {
-    SENSITIVITY_VERY_SENSITIVE: "Very Sensitive",
-    SENSITIVITY_MIDDLE: "Middle",
-    SENSITIVITY_INSENSITIVE: "Insensitive",
-    SENSITIVITY_OFF: "Off",
+    SENSITIVITY_VERY_SENSITIVE: "very_sensitive",
+    SENSITIVITY_MIDDLE: "middle",
+    SENSITIVITY_INSENSITIVE: "insensitive",
+    SENSITIVITY_OFF: "off",
 }
 REVERSE_SENSITIVITY_MAP = {v: k for k, v in SENSITIVITY_MAP.items()}
-DEFAULT_SENSITIVITY = "Middle"
+DEFAULT_SENSITIVITY = "middle"
 DEFAULT_WINDOW_DURATION = 30
 
 # Physical Device Limits & Range Constants

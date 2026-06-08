@@ -36,7 +36,7 @@ class CometWifiDeviceTracker(TrackerEntity):
     """Tracks thermostat online/offline connectivity."""
 
     _attr_has_entity_name = True
-    _attr_name = "Connectivity"
+    _attr_translation_key = "connectivity"
 
     def __init__(
         self,

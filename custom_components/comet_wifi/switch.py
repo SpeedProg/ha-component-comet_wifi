@@ -55,7 +55,6 @@ async def async_setup_entry(
                 mqtt_username,
                 mac,
                 name,
-                "Child Lock",
                 "lock",
                 BIT_LOCK,
                 PAYLOAD_LOCK_ON,
@@ -67,7 +66,6 @@ async def async_setup_entry(
                 mqtt_username,
                 mac,
                 name,
-                "Keylock Plus",
                 "lock_plus",
                 BIT_LOCK_PLUS,
                 PAYLOAD_LOCK_PLUS_ON,
@@ -79,7 +77,6 @@ async def async_setup_entry(
                 mqtt_username,
                 mac,
                 name,
-                "Screen Rotation",
                 "rotate",
                 BIT_ROTATE,
                 PAYLOAD_ROTATE_ON,
@@ -91,7 +88,6 @@ async def async_setup_entry(
                 mqtt_username,
                 mac,
                 name,
-                "Auto Timechange",
                 "timechange",
                 BIT_TIMECHANGE,
                 PAYLOAD_TIMECHANGE_ON,
@@ -103,7 +99,6 @@ async def async_setup_entry(
                 mqtt_username,
                 mac,
                 name,
-                "Heating Schedule",
                 "schedule",
                 BIT_SCHEDULE,
                 PAYLOAD_SCHEDULE_ON,
@@ -126,7 +121,6 @@ class CometWifiSwitch(SwitchEntity):
         mqtt_username: str,
         mac: str,
         name: str,
-        entity_name: str,
         key: str,
         bitmask: int,
         on_payload: str,
@@ -145,7 +139,7 @@ class CometWifiSwitch(SwitchEntity):
         self._off_payload = off_payload
         self._invert = invert
 
-        self._attr_name = entity_name
+        self._attr_translation_key = key
         self._is_on: bool | None = None
 
     @property
@@ -180,7 +174,7 @@ class CometWifiSwitch(SwitchEntity):
                 val = int(payload, 16)
                 is_set = bool(val & self._bitmask)
                 self._is_on = not is_set if self._invert else is_set
-                _LOGGER.debug("%s state updated: %s", self._attr_name, self._is_on)
+                _LOGGER.debug("%s state updated: %s", self._attr_translation_key, self._is_on)
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid settings mask payload: %s", payload)
@@ -199,14 +193,14 @@ class CometWifiSwitch(SwitchEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
         )
-        _LOGGER.info("Turning ON %s: %s", self._attr_name, self._on_payload)
+        _LOGGER.info("Turning ON %s: %s", self._attr_translation_key, self._on_payload)
         try:
             await mqtt.async_publish(
                 self.hass, topic, self._on_payload, qos=1, retain=False
             )
         except Exception as ex:  # noqa: BLE001
             self._is_on = original
-            _LOGGER.error("Failed to turn on %s: %s", self._attr_name, ex)
+            _LOGGER.error("Failed to turn on %s: %s", self._attr_translation_key, ex)
             self.async_write_ha_state()
             return
 
@@ -219,7 +213,7 @@ class CometWifiSwitch(SwitchEntity):
                 self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, retain=False
             )
         except Exception as ex:  # noqa: BLE001
-            _LOGGER.error("Failed to sync after turning on %s: %s", self._attr_name, ex)
+            _LOGGER.error("Failed to sync after turning on %s: %s", self._attr_translation_key, ex)
 
     async def async_turn_off(self, **kwargs: str | float | bool) -> None:
         """Turn the switch off."""
@@ -231,14 +225,14 @@ class CometWifiSwitch(SwitchEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
         )
-        _LOGGER.info("Turning OFF %s: %s", self._attr_name, self._off_payload)
+        _LOGGER.info("Turning OFF %s: %s", self._attr_translation_key, self._off_payload)
         try:
             await mqtt.async_publish(
                 self.hass, topic, self._off_payload, qos=1, retain=False
             )
         except Exception as ex:  # noqa: BLE001
             self._is_on = original
-            _LOGGER.error("Failed to turn off %s: %s", self._attr_name, ex)
+            _LOGGER.error("Failed to turn off %s: %s", self._attr_translation_key, ex)
             self.async_write_ha_state()
             return
 
@@ -252,5 +246,5 @@ class CometWifiSwitch(SwitchEntity):
             )
         except Exception as ex:  # noqa: BLE001
             _LOGGER.error(
-                "Failed to sync after turning off %s: %s", self._attr_name, ex
+                "Failed to sync after turning off %s: %s", self._attr_translation_key, ex
             )

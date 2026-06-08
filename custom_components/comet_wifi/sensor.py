@@ -108,7 +108,7 @@ class CometWifiSensorBase(SensorEntity):
 class CometWifiRSSI(CometWifiSensorBase):
     """WiFi RSSI signal strength sensor."""
 
-    _attr_name = "Signal Strength"
+    _attr_translation_key = "rssi"
     _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
@@ -145,7 +145,7 @@ class CometWifiRSSI(CometWifiSensorBase):
 class CometWifiBatterySensor(CometWifiSensorBase):
     """Battery percentage sensor (direct hex percentage from A6 register)."""
 
-    _attr_name = "Battery"
+    _attr_translation_key = "battery"
     _attr_device_class = SensorDeviceClass.BATTERY
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = PERCENTAGE
@@ -177,14 +177,14 @@ class CometWifiBatterySensor(CometWifiSensorBase):
 class CometWifiOperatingMode(CometWifiSensorBase):
     """Sensor for operating mode status display."""
 
-    _attr_name = "Operating Mode"
+    _attr_translation_key = "operating_mode"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [
-        "Normal",
-        "Calibration Active",
-        "Keylock Active",
-        "Window Open",
-        "Unknown Value",
+        "normal",
+        "calibration_active",
+        "keylock_active",
+        "window_open",
+        "unknown",
     ]
     _topic_suffix = TOPIC_OPERATING_MODE
 
@@ -198,7 +198,7 @@ class CometWifiOperatingMode(CometWifiSensorBase):
     ) -> None:
         """Initialize the operating mode sensor."""
         super().__init__(hass, entry, mqtt_username, mac, name, "operating_mode")
-        self._attr_native_value = "Normal"
+        self._attr_native_value = "normal"
         self._attr_extra_state_attributes = {"raw_mode_code": "0000"}
 
     def _handle_update(self, payload: str) -> bool:
@@ -213,15 +213,15 @@ class CometWifiOperatingMode(CometWifiSensorBase):
                 self._mqtt_username,
                 self._mac,
             )
-            self._attr_native_value = "Unknown Value"
+            self._attr_native_value = "unknown"
         elif val & VAL_MODE_CALIBRATION_BITS:
-            self._attr_native_value = "Calibration Active"
+            self._attr_native_value = "calibration_active"
         elif val & VAL_MODE_KEYLOCK_ACTIVE:
-            self._attr_native_value = "Keylock Active"
+            self._attr_native_value = "keylock_active"
         elif val & VAL_MODE_WINDOW_OPEN:
-            self._attr_native_value = "Window Open"
+            self._attr_native_value = "window_open"
         else:
-            self._attr_native_value = "Normal"
+            self._attr_native_value = "normal"
         self._attr_extra_state_attributes = {"raw_mode_code": payload}
         return True
 
@@ -229,7 +229,7 @@ class CometWifiOperatingMode(CometWifiSensorBase):
 class CometWifiDeviceClock(CometWifiSensorBase):
     """Device internal local clock sensor."""
 
-    _attr_name = "Device Clock"
+    _attr_translation_key = "device_clock"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _topic_suffix = TOPIC_DEVICE_CLOCK
 
@@ -267,7 +267,7 @@ class CometWifiDeviceClock(CometWifiSensorBase):
 class CometWifiLocalIP(CometWifiSensorBase):
     """Local IP Address sensor."""
 
-    _attr_name = "IP Address"
+    _attr_translation_key = "local_ip"
     _attr_icon = "mdi:ip"
     _topic_suffix = TOPIC_LOCAL_IP
 
@@ -299,7 +299,7 @@ class CometWifiLocalIP(CometWifiSensorBase):
 class CometWifiFirmwareName(CometWifiSensorBase):
     """Firmware name string (register B1) decoded from hex."""
 
-    _attr_name = "Firmware Name"
+    _attr_translation_key = "firmware_name"
     _attr_icon = "mdi:counter"
     _topic_suffix = TOPIC_FIRMWARE_NAME
 
@@ -328,7 +328,7 @@ class CometWifiFirmwareName(CometWifiSensorBase):
 class CometWifiWifiMac(CometWifiSensorBase):
     """Wi-Fi MAC address (register BA) as a readable string."""
 
-    _attr_name = "WiFi MAC Address"
+    _attr_translation_key = "wifi_mac"
     _attr_icon = "mdi:network-outline"
     _topic_suffix = TOPIC_WIFI_MAC
 
@@ -357,7 +357,7 @@ class CometWifiWifiMac(CometWifiSensorBase):
 class CometWifiAPSecurity(CometWifiSensorBase):
     """Wi-Fi AP security capabilities (register BF) decoded from hex."""
 
-    _attr_name = "WiFi Security"
+    _attr_translation_key = "ap_security"
     _attr_icon = "mdi:wifi-lock"
     _topic_suffix = TOPIC_AP_SECURITY
 

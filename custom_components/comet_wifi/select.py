@@ -53,7 +53,7 @@ class CometWifiWindowSensitivity(SelectEntity):
     """
 
     _attr_has_entity_name = True
-    _attr_name = "Window Sensitivity"
+    _attr_translation_key = "window_sensitivity"
     _attr_options = SENSITIVITY_OPTIONS
 
     def __init__(
