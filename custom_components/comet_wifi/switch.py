@@ -2,7 +2,6 @@
 
 import logging
 
-from homeassistant.components import mqtt
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
@@ -32,7 +31,7 @@ from .const import (
     TOPIC_SETTINGS_MASK,
     TOPIC_SYNC,
 )
-from .helpers import make_topic
+from .helpers import async_publish_safe, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -194,13 +193,17 @@ class CometWifiSwitch(SwitchEntity):
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
         )
         _LOGGER.info("Turning ON %s: %s", self._attr_translation_key, self._on_payload)
-        try:
-            await mqtt.async_publish(
-                self.hass, topic, self._on_payload, qos=1, retain=False
-            )
-        except Exception as ex:  # noqa: BLE001
+        success = await async_publish_safe(
+            self.hass,
+            topic,
+            self._on_payload,
+            qos=1,
+            logger=_LOGGER,
+            description=f"turn_on {self._attr_translation_key}",
+            retain=False,
+        )
+        if not success:
             self._is_on = original
-            _LOGGER.error("Failed to turn on %s: %s", self._attr_translation_key, ex)
             self.async_write_ha_state()
             return
 
@@ -208,12 +211,15 @@ class CometWifiSwitch(SwitchEntity):
         sync_topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
         )
-        try:
-            await mqtt.async_publish(
-                self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, retain=False
-            )
-        except Exception as ex:  # noqa: BLE001
-            _LOGGER.error("Failed to sync after turning on %s: %s", self._attr_translation_key, ex)
+        await async_publish_safe(
+            self.hass,
+            sync_topic,
+            f"#{SYNC_SETTINGS:08X}",
+            qos=1,
+            logger=_LOGGER,
+            description=f"turn_on sync {self._attr_translation_key}",
+            retain=False,
+        )
 
     async def async_turn_off(self, **kwargs: str | float | bool) -> None:
         """Turn the switch off."""
@@ -226,13 +232,17 @@ class CometWifiSwitch(SwitchEntity):
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
         )
         _LOGGER.info("Turning OFF %s: %s", self._attr_translation_key, self._off_payload)
-        try:
-            await mqtt.async_publish(
-                self.hass, topic, self._off_payload, qos=1, retain=False
-            )
-        except Exception as ex:  # noqa: BLE001
+        success = await async_publish_safe(
+            self.hass,
+            topic,
+            self._off_payload,
+            qos=1,
+            logger=_LOGGER,
+            description=f"turn_off {self._attr_translation_key}",
+            retain=False,
+        )
+        if not success:
             self._is_on = original
-            _LOGGER.error("Failed to turn off %s: %s", self._attr_translation_key, ex)
             self.async_write_ha_state()
             return
 
@@ -240,11 +250,12 @@ class CometWifiSwitch(SwitchEntity):
         sync_topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
         )
-        try:
-            await mqtt.async_publish(
-                self.hass, sync_topic, f"#{SYNC_SETTINGS:08X}", qos=1, retain=False
-            )
-        except Exception as ex:  # noqa: BLE001
-            _LOGGER.error(
-                "Failed to sync after turning off %s: %s", self._attr_translation_key, ex
-            )
+        await async_publish_safe(
+            self.hass,
+            sync_topic,
+            f"#{SYNC_SETTINGS:08X}",
+            qos=1,
+            logger=_LOGGER,
+            description=f"turn_off sync {self._attr_translation_key}",
+            retain=False,
+        )

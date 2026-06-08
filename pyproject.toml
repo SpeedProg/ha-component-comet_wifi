@@ -176,6 +176,7 @@ mark-parentheses = false
 "pytz".msg = "use zoneinfo instead"
 "tests".msg = "You should not import tests"
 "__future__.annotations".msg = "It should not be needed because Home Assistant requires Python 3.14+"
+"homeassistant.components.mqtt.async_publish".msg = "Use async_publish_safe from .helpers instead"
 
 [tool.ruff.lint.isort]
 force-sort-within-sections = true

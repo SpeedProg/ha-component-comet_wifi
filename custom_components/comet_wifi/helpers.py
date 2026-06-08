@@ -49,14 +49,14 @@ async def async_publish_safe(
     logger: logging.Logger,
     description: str = "",
     retain: bool = False,
-) -> None:
+) -> bool:
     """Publish an MQTT message and log errors instead of crashing.
 
     Catches any exception from mqtt.async_publish so callers don't
     propagate an unhandled traceback to the user.
     """
     try:
-        await mqtt.async_publish(hass, topic, payload, qos=qos, retain=retain)
+        await mqtt.async_publish(hass, topic, payload, qos=qos, retain=retain)  # noqa: TID251
     except Exception as ex:  # noqa: BLE001
         logger.error(
             "MQTT publish failed%s on %s: %s",
@@ -64,3 +64,6 @@ async def async_publish_safe(
             topic,
             ex,
         )
+        return False
+    else:
+        return True

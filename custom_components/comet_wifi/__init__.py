@@ -65,17 +65,20 @@ _COMM_TEST_REFRESH_DELAY_SECONDS: int = 5
 async def _do_comm_test_reflect(
     hass: HomeAssistant, mqtt_username: str, mac: str, key: tuple[str, str]
 ) -> None:
+    reflect_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_COMM_TEST)
+    _LOGGER.debug(
+        "Reflecting COMM-TEST for %s/%s on %s", mqtt_username, mac, reflect_topic
+    )
     try:
-        reflect_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_COMM_TEST)
-        _LOGGER.debug(
-            "Reflecting COMM-TEST for %s/%s on %s", mqtt_username, mac, reflect_topic
+        await async_publish_safe(
+            hass,
+            reflect_topic,
+            "#COMM-TEST",
+            qos=2,
+            logger=_LOGGER,
+            description="COMM-TEST reflect",
         )
-        await mqtt.async_publish(hass, reflect_topic, "#COMM-TEST", qos=2)
         _LOGGER.debug("COMM-TEST reflection succeeded for %s/%s", mqtt_username, mac)
-    except Exception as ex:  # noqa: BLE001
-        _LOGGER.error(
-            "COMM-TEST reflection failed for %s/%s: %s", mqtt_username, mac, ex
-        )
     finally:
         _COMM_TEST_IN_PROGRESS.discard(key)
 
