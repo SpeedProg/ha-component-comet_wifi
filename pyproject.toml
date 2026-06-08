@@ -204,7 +204,7 @@ pythonpath = ["custom_components"]
 [tool.mypy]
 mypy_path = "custom_components"
 explicit_package_bases = true
-
+strict = true
 
 [dependency-groups]
 dev = [

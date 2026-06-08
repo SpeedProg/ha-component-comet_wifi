@@ -32,7 +32,7 @@ def clean_mac(mac: str) -> str:
     return mac.replace(":", "").replace("-", "").replace(" ", "").upper()
 
 
-class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
+class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Eurotronic Comet Wi-Fi."""
 
     VERSION = 1

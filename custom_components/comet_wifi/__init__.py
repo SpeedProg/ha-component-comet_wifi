@@ -1,9 +1,10 @@
 """The Eurotronic Comet Wi-Fi integration."""
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 from pathlib import Path  # stdlib — must precede third-party imports (PEP 8 / isort)
+from typing import Any
 
 from homeassistant.components import mqtt
 from homeassistant.components.frontend import add_extra_js_url
@@ -204,7 +205,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
 
     # Periodic Time Sync Broadcast task
-    async def async_send_time_sync(now=None):
+    async def async_send_time_sync(now: datetime | None = None) -> None:
         # Read per-MAC offsets from shared hass.data.
         # Time sync is a global broadcast; each Sub-ID topic gets its own timestamp.
         mac_offsets = hass.data.get(DOMAIN, {}).get(
@@ -297,7 +298,7 @@ def _async_get_device_info(hass: HomeAssistant, entity_id: str) -> tuple[str, st
     return config_entry.data["mqtt_username"], config_entry.data["mac_address"]
 
 
-def _encode_day_schedule(day_name: str, setpoints: list) -> str:
+def _encode_day_schedule(day_name: str, setpoints: list[dict[str, Any]]) -> str:
     """Encode a single day's schedule into a hex payload string."""
     day_index = DAYS_OF_WEEK.index(day_name.lower())
     sorted_setpoints = sorted(
@@ -386,7 +387,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     # Register services once
-    async def handle_set_schedule(call: ServiceCall):
+    async def handle_set_schedule(call: ServiceCall) -> None:
         """Set heating schedule for one or more days."""
         entity_id = call.data["entity_id"]
         setpoints = call.data["setpoints"]
@@ -435,7 +436,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 description=f"set_schedule sync {day_name}",
             )
 
-    async def handle_force_refresh(call: ServiceCall):
+    async def handle_force_refresh(call: ServiceCall) -> None:
         """Force a refresh of settings from the thermostat."""
         entity_id = call.data["entity_id"]
 
@@ -452,7 +453,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             description="force_refresh",
         )
 
-    async def handle_send_raw(call: ServiceCall):
+    async def handle_send_raw(call: ServiceCall) -> None:
         """Send a raw command to a custom topic suffix."""
         entity_id = call.data["entity_id"]
         suffix = call.data["suffix"].strip().lstrip("/")
@@ -469,7 +470,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass, topic, payload, qos=1, logger=_LOGGER, description="send_raw_command"
         )
 
-    async def handle_set_holiday(call: ServiceCall):
+    async def handle_set_holiday(call: ServiceCall) -> None:
         """Set holiday mode for the device."""
         entity_id = call.data["entity_id"]
         start_date = call.data["start_date"]
@@ -511,7 +512,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             description="set_holiday sync",
         )
 
-    async def handle_clear_holiday(call: ServiceCall):
+    async def handle_clear_holiday(call: ServiceCall) -> None:
         """Clear holiday mode for the device."""
         entity_id = call.data["entity_id"]
 
