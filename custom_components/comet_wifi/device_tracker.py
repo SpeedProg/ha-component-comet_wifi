@@ -6,13 +6,15 @@ import logging
 from homeassistant.components.device_tracker.config_entry import TrackerEntity
 from homeassistant.components.device_tracker.const import SourceType
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, EVENT_TELEMETRY, OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT
+from .const import OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT
+from .helpers import async_dispatcher_device_signal, get_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,10 +67,7 @@ class CometWifiDeviceTracker(TrackerEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mac}")},
-            name=self._device_name,
-        )
+        return get_device_info(self._mac, self._device_name)
 
     @property
     def source_type(self) -> SourceType:
@@ -96,7 +95,11 @@ class CometWifiDeviceTracker(TrackerEntity):
     async def async_added_to_hass(self) -> None:
         """Listen for telemetry events and start periodic offline check."""
         self.async_on_remove(
-            self.hass.bus.async_listen(EVENT_TELEMETRY, self._handle_telemetry)
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_device_signal(self._mac),
+                self._handle_telemetry,
+            )
         )
 
         self.async_on_remove(
@@ -108,11 +111,8 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._is_online = False
 
     @callback
-    def _handle_telemetry(self, event: Event) -> None:
-        if event.data.get("mac") != self._mac:
-            return
-        suffix = event.data.get("suffix", "")
-        payload = event.data.get("payload_raw", "")
+    def _handle_telemetry(self, msg: tuple[str, str]) -> None:
+        suffix, payload = msg
         if suffix == "XX" and payload == "COMM-LOSS":
             self._mark_offline()
         else:

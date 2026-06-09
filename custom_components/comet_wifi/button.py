@@ -9,7 +9,6 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
-    DOMAIN,
     NAMESPACE_SET,
     PAYLOAD_DEPROVISION,
     SYNC_MASK_A3,
@@ -17,7 +16,7 @@ from .const import (
     TOPIC_SETTINGS_MASK,
     TOPIC_SYNC,
 )
-from .helpers import async_publish_safe, make_topic
+from .helpers import async_publish_safe, get_device_info, make_topic
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,10 +78,7 @@ class CometWifiClearScheduleButton(ButtonEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mac}")},
-            name=self._device_name,
-        )
+        return get_device_info(self._mac, self._device_name)
 
     async def async_press(self) -> None:
         """Clear all heating schedules from device memory."""
@@ -152,10 +148,7 @@ class CometWifiDeprovisionButton(ButtonEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mac}")},
-            name=self._device_name,
-        )
+        return get_device_info(self._mac, self._device_name)
 
     async def async_press(self) -> None:
         """Trigger the factory reset / deprovisioning sequence."""

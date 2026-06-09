@@ -5,14 +5,14 @@ import logging
 from homeassistant.components.number import NumberEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DEFAULT_WINDOW_DURATION,
     DOMAIN,
-    EVENT_TELEMETRY,
     MAX_TEMP_OFFSET,
     MAX_WINDOW_DURATION,
     MIN_TEMP_OFFSET,
@@ -28,7 +28,12 @@ from .const import (
     TOPIC_WINDOW_CONFIG,
     WINDOW_CONFIG_KEY,
 )
-from .helpers import async_publish_safe, make_topic
+from .helpers import (
+    async_dispatcher_signal,
+    async_publish_safe,
+    get_device_info,
+    make_topic,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,10 +92,7 @@ class CometWifiTempOffset(NumberEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mac}")},
-            name=self._device_name,
-        )
+        return get_device_info(self._mac, self._device_name)
 
     @property
     def native_value(self) -> float | None:
@@ -101,12 +103,7 @@ class CometWifiTempOffset(NumberEntity):
         """Listen for telemetry events for Temp Offset."""
 
         @callback
-        def async_telemetry_received(event: Event) -> None:
-            if event.data.get("mac") != self._mac:
-                return
-            if event.data.get("suffix") != TOPIC_TEMP_OFFSET:
-                return
-            payload = event.data.get("payload_raw", "")
+        def async_telemetry_received(payload: str) -> None:
             try:
                 val = int(payload, 16)
                 # Two's complement conversion
@@ -119,7 +116,11 @@ class CometWifiTempOffset(NumberEntity):
                 _LOGGER.error("Invalid offset payload: %s", payload)
 
         self.async_on_remove(
-            self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, TOPIC_TEMP_OFFSET),
+                async_telemetry_received,
+            )
         )
 
     async def async_set_native_value(self, value: float) -> None:
@@ -199,10 +200,7 @@ class CometWifiWindowDuration(NumberEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mac}")},
-            name=self._device_name,
-        )
+        return get_device_info(self._mac, self._device_name)
 
     @property
     def native_value(self) -> float | None:
@@ -223,12 +221,7 @@ class CometWifiWindowDuration(NumberEntity):
         )
 
         @callback
-        def async_telemetry_received(event: Event) -> None:
-            if event.data.get("mac") != self._mac:
-                return
-            if event.data.get("suffix") != TOPIC_WINDOW_CONFIG:
-                return
-            payload = event.data.get("payload_raw", "")
+        def async_telemetry_received(payload: str) -> None:
             if len(payload) >= 4:
                 try:
                     sensitivity_byte = payload[0:2]
@@ -250,7 +243,11 @@ class CometWifiWindowDuration(NumberEntity):
                     _LOGGER.error("Invalid window config duration payload: %s", payload)
 
         self.async_on_remove(
-            self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, TOPIC_WINDOW_CONFIG),
+                async_telemetry_received,
+            )
         )
 
     async def async_set_native_value(self, value: float) -> None:

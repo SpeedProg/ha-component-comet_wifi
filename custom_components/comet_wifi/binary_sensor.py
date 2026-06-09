@@ -7,11 +7,13 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, EVENT_TELEMETRY, TOPIC_HOLIDAY_CONFIG
+from .const import TOPIC_HOLIDAY_CONFIG
+from .helpers import async_dispatcher_signal, get_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,10 +68,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mac}")},
-            name=self._device_name,
-        )
+        return get_device_info(self._mac, self._device_name)
 
     @property
     def is_on(self) -> bool:
@@ -85,12 +84,7 @@ class CometWifiHolidaySensor(BinarySensorEntity):
         """Listen for telemetry events for holiday configuration."""
 
         @callback
-        def async_telemetry_received(event: Event) -> None:
-            if event.data.get("mac") != self._mac:
-                return
-            if event.data.get("suffix") != TOPIC_HOLIDAY_CONFIG:
-                return
-            hex_str = event.data.get("payload_raw", "")
+        def async_telemetry_received(hex_str: str) -> None:
             if hex_str.upper() == "FFFFFFFFFFFFFFFFFF":
                 self._is_on = False
                 self._attributes = {}
@@ -123,5 +117,9 @@ class CometWifiHolidaySensor(BinarySensorEntity):
             self.async_write_ha_state()
 
         self.async_on_remove(
-            self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG),
+                async_telemetry_received,
+            )
         )

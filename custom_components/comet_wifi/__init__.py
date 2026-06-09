@@ -12,12 +12,13 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
@@ -32,7 +33,6 @@ from .const import (
     DEFAULT_MAC_OFFSETS,
     DISCOVERY_TOPIC_WILDCARD,
     DOMAIN,
-    EVENT_TELEMETRY,
     MAX_SCHEDULE_SETPOINTS_PER_DAY,
     NAMESPACE_SET,
     PAYLOAD_CLEAR_HOLIDAY,
@@ -47,7 +47,12 @@ from .const import (
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
 )
-from .helpers import async_publish_safe, decode_payload, make_topic
+from .helpers import (
+    async_dispatcher_signal,
+    async_publish_safe,
+    decode_payload,
+    make_topic,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -367,12 +372,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Listen for firmware version telemetry to update Device Registry
     @callback
-    def async_firmware_from_telemetry(event: Event) -> None:
-        if event.data.get("mac") != mac:
-            return
-        if event.data.get("suffix") != TOPIC_FIRMWARE_VERSION:
-            return
-        payload = event.data.get("payload_raw", "")
+    def async_firmware_from_telemetry(payload: str) -> None:
         try:
             val = bytes.fromhex(payload).decode("ascii").strip()
             _LOGGER.info("Decoded firmware version for %s: %s", mqtt_username, val)
@@ -386,7 +386,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             )
 
     entry.async_on_unload(
-        hass.bus.async_listen(EVENT_TELEMETRY, async_firmware_from_telemetry)
+        async_dispatcher_connect(
+            hass,
+            async_dispatcher_signal(mac, TOPIC_FIRMWARE_VERSION),
+            async_firmware_from_telemetry,
+        )
     )
 
     # Register services once

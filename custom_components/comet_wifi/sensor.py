@@ -14,13 +14,12 @@ from homeassistant.const import (
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
 )
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
-    DOMAIN,
-    EVENT_TELEMETRY,
     TOPIC_AP_SECURITY,
     TOPIC_DEVICE_CLOCK,
     TOPIC_FIRMWARE_NAME,
@@ -33,6 +32,7 @@ from .const import (
     VAL_MODE_KEYLOCK_ACTIVE,
     VAL_MODE_WINDOW_OPEN,
 )
+from .helpers import async_dispatcher_signal, get_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -69,21 +69,13 @@ class CometWifiSensorBase(SensorEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._mac}")},
-            name=self._device_name,
-        )
+        return get_device_info(self._mac, self._device_name)
 
     async def async_added_to_hass(self) -> None:
         """Listen for telemetry events matching this sensor."""
 
         @callback
-        def async_telemetry_received(event: Event) -> None:
-            if event.data.get("mac") != self._mac:
-                return
-            if event.data.get("suffix") != self._topic_suffix:
-                return
-            payload = event.data.get("payload_raw", "")
+        def async_telemetry_received(payload: str) -> None:
             try:
                 if self._handle_update(payload):
                     self.async_write_ha_state()
@@ -93,11 +85,15 @@ class CometWifiSensorBase(SensorEntity):
                     self._topic_suffix,
                     self._mqtt_username,
                     self._mac,
-                    event.data.get("payload_raw", ""),
+                    payload,
                 )
 
         self.async_on_remove(
-            self.hass.bus.async_listen(EVENT_TELEMETRY, async_telemetry_received)
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, self._topic_suffix),
+                async_telemetry_received,
+            )
         )
 
     def _handle_update(self, payload: str) -> bool:

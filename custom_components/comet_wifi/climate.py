@@ -16,13 +16,13 @@ from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DAYS_OF_WEEK,
     DEFAULT_TARGET_TEMP,
     DOMAIN,
-    EVENT_TELEMETRY,
     MAX_TEMP,
     MIN_TEMP,
     NAMESPACE_SET,
@@ -50,7 +50,14 @@ from .const import (
     VAL_MODE_NORMAL,
     VAL_MODE_WINDOW_OPEN,
 )
-from .helpers import async_publish_safe, decode_payload, make_topic
+from .helpers import (
+    async_dispatcher_device_signal,
+    async_dispatcher_signal,
+    async_publish_safe,
+    decode_payload,
+    get_device_info,
+    make_topic,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -123,12 +130,7 @@ class CometWifiClimate(ClimateEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._unique_id)},
-            name=self._name,
-            manufacturer="Eurotronic",
-            model="Comet Wi-Fi",
-        )
+        return get_device_info(self._mac, self._name)
 
     @property
     def target_temperature(self) -> float | None:
@@ -235,10 +237,17 @@ class CometWifiClimate(ClimateEntity):
                 elif suffix in SCHEDULE_TOPICS:
                     self._decode_schedule(suffix, payload_str)
 
-                # Broadcast raw telemetry to sibling entities via event bus
-                self.hass.bus.async_fire(
-                    EVENT_TELEMETRY,
-                    {"mac": self._mac, "suffix": suffix, "payload_raw": payload_str},
+                # Broadcast raw telemetry to targeted sibling entities via dispatcher
+                async_dispatcher_send(
+                    self.hass,
+                    async_dispatcher_signal(self._mac, suffix),
+                    payload_str,
+                )
+                # Broadcast general telemetry update to device tracker
+                async_dispatcher_send(
+                    self.hass,
+                    async_dispatcher_device_signal(self._mac),
+                    (suffix, payload_str),
                 )
 
                 self.async_write_ha_state()
