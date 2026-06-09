@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi import async_setup
 from comet_wifi.climate import CometWifiClimate
-from comet_wifi.const import DOMAIN, EVENT_TELEMETRY
+from comet_wifi.const import DOMAIN
 from homeassistant.components.mqtt import ReceiveMessage
 import pytest
 
@@ -24,9 +24,10 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
     )
     climate.hass = hass
 
-    with patch(
-        "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
-    ) as mock_subscribe:
+    with (
+        patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe,
+        patch("comet_wifi.climate.async_dispatcher_send") as mock_dispatcher_send,
+    ):
         await climate.async_added_to_hass()
 
         wildcard_callback = None
@@ -50,10 +51,16 @@ async def test_device_tracker_callback_triggered_on_telemetry() -> None:
             wildcard_callback(msg)
             mock_write_state.assert_called_once()
 
-        # Verify the event was fired with correct data
-        hass.bus.async_fire.assert_called_once_with(
-            EVENT_TELEMETRY,
-            {"mac": "001122334455", "suffix": "A1", "payload_raw": "2C"},
+        # Verify the dispatcher signals were sent with correct data
+        mock_dispatcher_send.assert_any_call(
+            hass,
+            "comet_wifi_telemetry_001122334455_A1",
+            "2C",
+        )
+        mock_dispatcher_send.assert_any_call(
+            hass,
+            "comet_wifi_telemetry_001122334455",
+            ("A1", "2C"),
         )
 
 
@@ -71,9 +78,10 @@ async def test_device_tracker_event_fires_without_listeners() -> None:
     )
     climate.hass = hass
 
-    with patch(
-        "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
-    ) as mock_subscribe:
+    with (
+        patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe,
+        patch("comet_wifi.climate.async_dispatcher_send") as mock_dispatcher_send,
+    ):
         await climate.async_added_to_hass()
 
         wildcard_callback = None
@@ -97,8 +105,8 @@ async def test_device_tracker_event_fires_without_listeners() -> None:
             wildcard_callback(msg)
             mock_write_state.assert_called_once()
 
-        # Event fires regardless of whether listeners are registered
-        hass.bus.async_fire.assert_called_once()
+        # Dispatcher calls send regardless of whether listeners are registered
+        mock_dispatcher_send.assert_called()
 
 
 @pytest.mark.asyncio

@@ -383,19 +383,29 @@ async def test_comm_test_boot_sync() -> None:
         # Trigger boot callback
         subscribe_callback(msg)
 
-        # Retrieve and await the refresh task created by async_create_background_task
+        # Retrieve and await both tasks created by async_create_background_task
         created_tasks = [
             c[0][0] for c in hass.async_create_background_task.call_args_list
         ]
-        # The second background task is _do_comm_test_refresh (the first is _do_comm_test_reflect)
+        # The first background task is _do_comm_test_reflect
+        reflect_task = created_tasks[0]
+        # The second background task is _do_comm_test_refresh
         refresh_task = created_tasks[1]
+        await reflect_task
         await refresh_task
 
         # Verify it slept for 5 seconds
         mock_sleep.assert_called_once_with(5)
 
-        # Verify it published SYNC_ALL
-        mock_publish.assert_called_once_with(
+        # Verify both publications occurred
+        mock_publish.assert_any_call(
+            hass,
+            "02/test_device/001122334455/S/XX",
+            "#COMM-TEST",
+            qos=2,
+            retain=False,
+        )
+        mock_publish.assert_any_call(
             hass,
             "02/test_device/001122334455/S/AF",
             f"#{SYNC_ALL:08X}",

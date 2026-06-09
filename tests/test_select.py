@@ -1,5 +1,6 @@
 """Tests for the Eurotronic Comet Wi-Fi Select entities."""
 
+from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi.const import (
@@ -10,14 +11,8 @@ from comet_wifi.const import (
     WINDOW_CONFIG_KEY,
 )
 from comet_wifi.select import CometWifiWindowSensitivity
+from homeassistant.core import HomeAssistant
 import pytest
-
-
-def make_telemetry_event(mac: str, suffix: str, payload_raw: str) -> MagicMock:
-    """Helper to create a mock telemetry event."""
-    event = MagicMock()
-    event.data = {"mac": mac, "suffix": suffix, "payload_raw": payload_raw}
-    return event
 
 
 def init_hass_shared(mac: str) -> MagicMock:
@@ -113,19 +108,23 @@ async def test_window_sensitivity_subscription_callback() -> None:
 
     listen_callback = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_connect(
+        hass_obj: HomeAssistant,
+        signal: str,
+        callback_func: Callable[[str], None],
+    ) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
-    hass.bus.async_listen = MagicMock(side_effect=mock_listen)
-    await sens.async_added_to_hass()
+    with patch("comet_wifi.select.async_dispatcher_connect", side_effect=mock_connect):
+        await sens.async_added_to_hass()
 
     assert listen_callback is not None
 
     # Payload: sensitivity=0C (Insensitive), duration=45
     with patch.object(sens, "async_write_ha_state"):
-        listen_callback(make_telemetry_event(mac, "A5", "0C2D"))
+        listen_callback("0C2D")
         assert sens.current_option == "insensitive"
         # Subsequent write should use cached duration 45 (0x2D), not default 30
         with patch(

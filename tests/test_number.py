@@ -1,5 +1,6 @@
 """Tests for the Eurotronic Comet Wi-Fi Number entities."""
 
+from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi.const import (
@@ -11,14 +12,8 @@ from comet_wifi.const import (
     WINDOW_CONFIG_KEY,
 )
 from comet_wifi.number import CometWifiTempOffset, CometWifiWindowDuration
+from homeassistant.core import HomeAssistant
 import pytest
-
-
-def make_telemetry_event(mac: str, suffix: str, payload_raw: str) -> MagicMock:
-    """Helper to create a mock telemetry event."""
-    event = MagicMock()
-    event.data = {"mac": mac, "suffix": suffix, "payload_raw": payload_raw}
-    return event
 
 
 def init_hass_shared(mac: str) -> MagicMock:
@@ -121,24 +116,28 @@ async def test_temp_offset_subscription_callback() -> None:
 
     listen_callback = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_connect(
+        hass_obj: HomeAssistant,
+        signal: str,
+        callback_func: Callable[[str], None],
+    ) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
-    hass.bus.async_listen = MagicMock(side_effect=mock_listen)
-    await offset.async_added_to_hass()
+    with patch("comet_wifi.number.async_dispatcher_connect", side_effect=mock_connect):
+        await offset.async_added_to_hass()
 
     assert listen_callback is not None
 
     # +1.5°C → raw payload "03"
     with patch.object(offset, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "A2", "03"))
+        listen_callback("03")
         assert offset.native_value == 1.5
 
     # -5.0°C → raw payload "F6" (two's complement: -10 + 256 = 246 = 0xF6)
     with patch.object(offset, "async_write_ha_state"):
-        listen_callback(make_telemetry_event("001122334455", "A2", "F6"))
+        listen_callback("F6")
         assert offset.native_value == -5.0
 
 
@@ -154,19 +153,23 @@ async def test_window_duration_subscription_callback() -> None:
 
     listen_callback = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_connect(
+        hass_obj: HomeAssistant,
+        signal: str,
+        callback_func: Callable[[str], None],
+    ) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
-    hass.bus.async_listen = MagicMock(side_effect=mock_listen)
-    await duration.async_added_to_hass()
+    with patch("comet_wifi.number.async_dispatcher_connect", side_effect=mock_connect):
+        await duration.async_added_to_hass()
 
     assert listen_callback is not None
 
     # Payload: sensitivity=0C (Insensitive), duration=30
     with patch.object(duration, "async_write_ha_state"):
-        listen_callback(make_telemetry_event(mac, "A5", "0C1E"))
+        listen_callback("0C1E")
         assert duration.native_value == 30.0
         # Subsequent write should use cached 0C, not default 08
         with patch(

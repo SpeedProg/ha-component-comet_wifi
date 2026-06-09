@@ -1,17 +1,12 @@
 """Tests for the Eurotronic Comet Wi-Fi Switch entities."""
 
+from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi.const import BIT_SCHEDULE
 from comet_wifi.switch import CometWifiSwitch
+from homeassistant.core import HomeAssistant
 import pytest
-
-
-def make_telemetry_event(mac: str, suffix: str, payload_raw: str) -> MagicMock:
-    """Helper to create a mock telemetry event."""
-    event = MagicMock()
-    event.data = {"mac": mac, "suffix": suffix, "payload_raw": payload_raw}
-    return event
 
 
 @pytest.mark.asyncio
@@ -102,13 +97,17 @@ async def test_heating_schedule_switch_state_updates() -> None:
 
     listen_callback = None
 
-    def mock_listen(event_type: str, callback_func: MagicMock) -> MagicMock:
+    def mock_connect(
+        hass_obj: HomeAssistant,
+        signal: str,
+        callback_func: Callable[[str], None],
+    ) -> MagicMock:
         nonlocal listen_callback
         listen_callback = callback_func
         return MagicMock()
 
-    hass.bus.async_listen = MagicMock(side_effect=mock_listen)
-    await switch.async_added_to_hass()
+    with patch("comet_wifi.switch.async_dispatcher_connect", side_effect=mock_connect):
+        await switch.async_added_to_hass()
 
     assert listen_callback is not None
     assert switch.is_on is None
@@ -116,7 +115,7 @@ async def test_heating_schedule_switch_state_updates() -> None:
     # Send update where bit 13 (0x2000) is set to 1 (Schedule is OFF / Bypass ON)
     # raw=0x2182 (Auto Timechange and Rotate Display and Schedule Bypass active)
     with patch.object(switch, "async_write_ha_state") as mock_write_state:
-        listen_callback(make_telemetry_event("001122334455", "A3", "2182"))
+        listen_callback("2182")
         assert (
             switch.is_on is False
         )  # Inverted: bit 13 set to 1 means schedule is inactive/OFF
@@ -125,7 +124,7 @@ async def test_heating_schedule_switch_state_updates() -> None:
     # Send update where bit 13 (0x2000) is set to 0 (Schedule is ON / Bypass OFF)
     # raw=0x0182 (Auto Timechange and Rotate Display, Schedule Active is ON)
     with patch.object(switch, "async_write_ha_state") as mock_write_state:
-        listen_callback(make_telemetry_event("001122334455", "A3", "0182"))
+        listen_callback("0182")
         assert (
             switch.is_on is True
         )  # Inverted: bit 13 set to 0 means schedule is active/ON
