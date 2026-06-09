@@ -7,9 +7,6 @@ DOMAIN = "comet_wifi"
 # Shared state keys in hass.data[DOMAIN]
 WINDOW_CONFIG_KEY = "window_config"
 
-# Event bus event types
-EVENT_TELEMETRY = "comet_wifi_telemetry"
-
 # Topic topology namespaces
 NAMESPACE_SET = "S"
 NAMESPACE_VALUE = "V"

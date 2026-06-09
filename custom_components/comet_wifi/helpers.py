@@ -4,6 +4,9 @@ import logging
 
 from homeassistant.components import mqtt
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+
+from .const import DOMAIN
 
 
 def decode_payload(raw: bytes | bytearray | str) -> str:
@@ -39,6 +42,26 @@ def make_topic(mqtt_username: str, mac: str, namespace: str, suffix: str) -> str
         Full topic string: ``'02/{mqtt_username}/{mac}/{namespace}/{suffix}'``.
     """
     return f"02/{mqtt_username}/{mac}/{namespace}/{suffix}"
+
+
+def async_dispatcher_signal(mac: str, suffix: str) -> str:
+    """Generate dispatcher signal for targeted telemetry routing."""
+    return f"comet_wifi_telemetry_{mac}_{suffix}"
+
+
+def async_dispatcher_device_signal(mac: str) -> str:
+    """Generate dispatcher signal for general device telemetry (pings)."""
+    return f"comet_wifi_telemetry_{mac}"
+
+
+def get_device_info(mac: str, name: str) -> DeviceInfo:
+    """Return standardized DeviceInfo for Eurotronic Comet Wi-Fi."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, mac)},
+        name=name,
+        manufacturer="Eurotronic",
+        model="Comet Wi-Fi",
+    )
 
 
 async def async_publish_safe(
