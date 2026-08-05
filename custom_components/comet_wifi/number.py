@@ -11,18 +11,23 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
+    DEFAULT_HOLIDAY_TEMP,
     DEFAULT_WINDOW_DURATION,
     DOMAIN,
+    MAX_TEMP,
     MAX_TEMP_OFFSET,
     MAX_WINDOW_DURATION,
+    MIN_TEMP,
     MIN_TEMP_OFFSET,
     MIN_WINDOW_DURATION,
     NAMESPACE_SET,
+    NAMESPACE_VALUE,
     SENSITIVITY_MIDDLE,
     STEP_TEMP_OFFSET,
     STEP_WINDOW_DURATION,
     SYNC_OFFSET,
     SYNC_WINDOW_CONFIG,
+    TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
     TOPIC_TEMP_OFFSET,
     TOPIC_WINDOW_CONFIG,
@@ -31,6 +36,7 @@ from .const import (
 from .helpers import (
     async_dispatcher_signal,
     async_publish_safe,
+    decode_holiday_payload,
     get_device_info,
     make_topic,
 )
@@ -52,6 +58,7 @@ async def async_setup_entry(
         [
             CometWifiTempOffset(hass, config_entry, mqtt_username, mac, name),
             CometWifiWindowDuration(hass, config_entry, mqtt_username, mac, name),
+            CometWifiHolidayTemperature(hass, config_entry, mqtt_username, mac, name),
         ]
     )
 
@@ -285,3 +292,69 @@ class CometWifiWindowDuration(NumberEntity):
             logger=_LOGGER,
             description="window_duration sync",
         )
+
+
+class CometWifiHolidayTemperature(NumberEntity):
+    """Number entity representing target temperature during holiday mode."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "holiday_temperature"
+    _attr_native_min_value = MIN_TEMP
+    _attr_native_max_value = MAX_TEMP
+    _attr_native_step = 0.5
+    _attr_icon = "mdi:calendar-star"
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        mqtt_username: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize holiday temperature entity."""
+        self.hass = hass
+        self._entry = entry
+        self._mqtt_username = mqtt_username
+        self._mac = mac
+        self._device_name = name
+        self._unique_id = f"{mac}_holiday_temperature"
+        self._native_value: float = DEFAULT_HOLIDAY_TEMP
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return get_device_info(self._mac, self._device_name)
+
+    @property
+    def native_value(self) -> float | None:
+        """Return native value."""
+        return self._native_value
+
+    async def async_added_to_hass(self) -> None:
+        """Listen for holiday configuration telemetry updates."""
+
+        @callback
+        def async_telemetry_received(hex_str: str) -> None:
+            if holiday_data := decode_holiday_payload(hex_str):
+                self._native_value = holiday_data.target_temperature
+                self.async_write_ha_state()
+
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
+                async_telemetry_received,
+            )
+        )
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Update native temperature value."""
+        self._native_value = value
+        self.async_write_ha_state()
+

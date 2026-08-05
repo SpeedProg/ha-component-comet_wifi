@@ -55,6 +55,7 @@ from .helpers import (
     async_dispatcher_signal,
     async_publish_safe,
     decode_payload,
+    encode_holiday_payload,
     make_topic,
 )
 
@@ -119,6 +120,7 @@ PLATFORMS = [
     Platform.SELECT,
     Platform.SENSOR,
     Platform.DEVICE_TRACKER,
+    Platform.DATE,
 ]
 
 # Service validation schemas
@@ -523,15 +525,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         mqtt_username, mac = _async_get_device_info(hass, entity_id)
 
-        start_year_short = start_date.year % 100
-        end_year_short = end_date.year % 100
-        temp_val = int(temp * 2.0)
-
-        hex_payload = (
-            f"00{start_date.day:02X}{start_date.month:02X}{start_year_short:02X}"
-            f"00{end_date.day:02X}{end_date.month:02X}{end_year_short:02X}"
-            f"{temp_val:02X}"
-        )
+        hex_payload = encode_holiday_payload(start_date, end_date, temp)
         topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
         full_payload = f"#{hex_payload}"
 

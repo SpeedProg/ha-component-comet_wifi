@@ -1,10 +1,13 @@
 """Support for Eurotronic Comet Wi-Fi Climate entity."""
 
+from contextlib import suppress
+from datetime import UTC, datetime, timedelta
 import logging
 from typing import Any
 
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
+    PRESET_AWAY,
     ClimateEntityFeature,
     HVACAction,
     HVACMode,
@@ -18,12 +21,15 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DAYS_OF_WEEK,
+    DEFAULT_HOLIDAY_DAYS,
+    DEFAULT_HOLIDAY_TEMP,
     DEFAULT_TARGET_TEMP,
     DOMAIN,
     MAX_TEMP,
     MIN_TEMP,
     NAMESPACE_SET,
     NAMESPACE_VALUE,
+    PAYLOAD_CLEAR_HOLIDAY,
     PAYLOAD_PRESET_CALIBRATION,
     PAYLOAD_PRESET_NORMAL,
     PAYLOAD_PRESET_WINDOW_OPEN,
@@ -35,11 +41,13 @@ from .const import (
     SLOTS_PER_DAY,
     SUB_SLOT_MINUTES,
     SUB_SLOT_SHIFT,
+    SYNC_MASK_A7,
     SYNC_TEMP_MODE,
     TARGET_TEMP_STEP,
     TEMP_BYTE_SUB_SLOT_MASK,
     TEMP_BYTE_VALUE_MASK,
     TOPIC_CURRENT_TEMP,
+    TOPIC_HOLIDAY_CONFIG,
     TOPIC_OPERATING_MODE,
     TOPIC_SYNC,
     TOPIC_TARGET_TEMP,
@@ -51,6 +59,8 @@ from .const import (
 from .helpers import (
     async_dispatcher_signal,
     async_publish_safe,
+    decode_holiday_payload,
+    encode_holiday_payload,
     get_device_info,
     make_topic,
 )
@@ -81,11 +91,16 @@ class CometWifiClimate(ClimateEntity):
         ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
     )
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
-    _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
-    _attr_preset_modes = [PRESET_NORMAL, PRESET_WINDOW_OPEN, PRESET_CALIBRATION]
-    _attr_target_temperature_step = TARGET_TEMP_STEP
     _attr_min_temp = MIN_TEMP
     _attr_max_temp = MAX_TEMP
+    _attr_target_temperature_step = TARGET_TEMP_STEP
+    _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
+    _attr_preset_modes = [
+        PRESET_NORMAL,
+        PRESET_WINDOW_OPEN,
+        PRESET_CALIBRATION,
+        PRESET_AWAY,
+    ]
 
     def __init__(
         self,
@@ -123,7 +138,7 @@ class CometWifiClimate(ClimateEntity):
 
     @property
     def target_temperature(self) -> float | None:
-        """Return the target temperature."""
+        """Return target temperature."""
         return self._target_temp
 
     @property
@@ -233,6 +248,22 @@ class CometWifiClimate(ClimateEntity):
                 self.hass,
                 async_dispatcher_signal(self._mac, TOPIC_OPERATING_MODE, NAMESPACE_VALUE),
                 async_operating_mode_received,
+            )
+        )
+
+        @callback
+        def async_holiday_config_received(payload_str: str) -> None:
+            if decode_holiday_payload(payload_str) is not None:
+                self._preset_mode = PRESET_AWAY
+            elif self._preset_mode == PRESET_AWAY:
+                self._preset_mode = PRESET_NORMAL
+            self.async_write_ha_state()
+
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
+                async_holiday_config_received,
             )
         )
 
@@ -354,6 +385,55 @@ class CometWifiClimate(ClimateEntity):
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         """Set new preset mode."""
+        if preset_mode == PRESET_AWAY:
+            now = datetime.now(UTC).date()
+            start_date = now
+            end_date = now + timedelta(days=DEFAULT_HOLIDAY_DAYS)
+            target_temp = DEFAULT_HOLIDAY_TEMP
+
+            if self.hass:
+                registry = er.async_get(self.hass)
+                start_eid = registry.async_get_entity_id("date", DOMAIN, f"{self._mac}_holiday_start_date")
+                end_eid = registry.async_get_entity_id("date", DOMAIN, f"{self._mac}_holiday_end_date")
+                temp_eid = registry.async_get_entity_id("number", DOMAIN, f"{self._mac}_holiday_temperature")
+
+                if start_eid and (state := self.hass.states.get(start_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
+                    with suppress(ValueError, TypeError):
+                        start_date = datetime.strptime(state.state, "%Y-%m-%d").date()
+
+                if end_eid and (state := self.hass.states.get(end_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
+                    with suppress(ValueError, TypeError):
+                        end_date = datetime.strptime(state.state, "%Y-%m-%d").date()
+
+                if temp_eid and (state := self.hass.states.get(temp_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
+                    with suppress(ValueError, TypeError):
+                        target_temp = float(state.state)
+
+            hex_payload = encode_holiday_payload(start_date, end_date, target_temp)
+            topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
+            _LOGGER.info("Activating holiday preset on %s: #%s", topic, hex_payload)
+            await async_publish_safe(
+                self.hass, topic, f"#{hex_payload}", qos=1, logger=_LOGGER, description="set_holiday_preset command"
+            )
+
+            sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+            await async_publish_safe(
+                self.hass, sync_topic, f"#{SYNC_MASK_A7:08X}", qos=1, logger=_LOGGER, description="set_holiday_preset sync"
+            )
+            self._preset_mode = PRESET_AWAY
+            self.async_write_ha_state()
+            return
+
+        if self._preset_mode == PRESET_AWAY:
+            topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
+            await async_publish_safe(
+                self.hass, topic, PAYLOAD_CLEAR_HOLIDAY, qos=1, logger=_LOGGER, description="clear_holiday_preset command"
+            )
+            sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+            await async_publish_safe(
+                self.hass, sync_topic, f"#{SYNC_MASK_A7:08X}", qos=1, logger=_LOGGER, description="clear_holiday_preset sync"
+            )
+
         if preset_mode == PRESET_NORMAL:
             payload = PAYLOAD_PRESET_NORMAL
         elif preset_mode == PRESET_WINDOW_OPEN:
@@ -388,3 +468,4 @@ class CometWifiClimate(ClimateEntity):
             logger=_LOGGER,
             description="preset_mode sync",
         )
+

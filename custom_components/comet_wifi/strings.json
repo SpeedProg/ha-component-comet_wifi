@@ -50,6 +50,14 @@
         "name": "Factory reset"
       }
     },
+    "date": {
+      "holiday_start_date": {
+        "name": "Holiday start date"
+      },
+      "holiday_end_date": {
+        "name": "Holiday end date"
+      }
+    },
     "device_tracker": {
       "connectivity": {
         "name": "Connectivity"
@@ -61,6 +69,9 @@
       },
       "window_duration": {
         "name": "Window open duration"
+      },
+      "holiday_temperature": {
+        "name": "Holiday temperature"
       }
     },
     "select": {
@@ -122,6 +133,9 @@
       },
       "schedule": {
         "name": "Heating schedule"
+      },
+      "holiday": {
+        "name": "Holiday mode"
       }
     }
   }

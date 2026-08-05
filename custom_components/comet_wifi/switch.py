@@ -1,10 +1,13 @@
 """Support for Eurotronic Comet Wi-Fi Switch entities."""
 
+from contextlib import suppress
+from datetime import UTC, datetime, timedelta
 import logging
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -15,7 +18,12 @@ from .const import (
     BIT_ROTATE,
     BIT_SCHEDULE,
     BIT_TIMECHANGE,
+    DEFAULT_HOLIDAY_DAYS,
+    DEFAULT_HOLIDAY_TEMP,
+    DOMAIN,
     NAMESPACE_SET,
+    NAMESPACE_VALUE,
+    PAYLOAD_CLEAR_HOLIDAY,
     PAYLOAD_LOCK_OFF,
     PAYLOAD_LOCK_ON,
     PAYLOAD_LOCK_PLUS_OFF,
@@ -26,13 +34,17 @@ from .const import (
     PAYLOAD_SCHEDULE_ON,
     PAYLOAD_TIMECHANGE_OFF,
     PAYLOAD_TIMECHANGE_ON,
+    SYNC_MASK_A7,
     SYNC_SETTINGS,
+    TOPIC_HOLIDAY_CONFIG,
     TOPIC_SETTINGS_MASK,
     TOPIC_SYNC,
 )
 from .helpers import (
     async_dispatcher_signal,
     async_publish_safe,
+    decode_holiday_payload,
+    encode_holiday_payload,
     get_device_info,
     make_topic,
 )
@@ -107,6 +119,13 @@ async def async_setup_entry(
                 PAYLOAD_SCHEDULE_ON,
                 PAYLOAD_SCHEDULE_OFF,
                 invert=True,
+            ),
+            CometWifiHolidaySwitch(
+                hass,
+                config_entry,
+                mqtt_username,
+                mac,
+                name,
             ),
         ]
     )
@@ -259,3 +278,122 @@ class CometWifiSwitch(SwitchEntity):
             description=f"turn_off sync {self._attr_translation_key}",
             retain=False,
         )
+
+
+class CometWifiHolidaySwitch(SwitchEntity):
+    """Switch entity for enabling and clearing holiday mode."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "holiday"
+    _attr_icon = "mdi:calendar-heart"
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        mqtt_username: str,
+        mac: str,
+        name: str,
+    ) -> None:
+        """Initialize holiday mode switch."""
+        self.hass = hass
+        self._entry = entry
+        self._mqtt_username = mqtt_username
+        self._mac = mac
+        self._device_name = name
+        self._unique_id = f"{mac}_holiday"
+        self._is_on: bool = False
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._unique_id
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return device registry information."""
+        return get_device_info(self._mac, self._device_name)
+
+    @property
+    def is_on(self) -> bool:
+        """Return true if holiday mode is active."""
+        return self._is_on
+
+    async def async_added_to_hass(self) -> None:
+        """Listen for holiday configuration telemetry updates."""
+
+        @callback
+        def async_telemetry_received(hex_str: str) -> None:
+            self._is_on = decode_holiday_payload(hex_str) is not None
+            self.async_write_ha_state()
+
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
+                async_telemetry_received,
+            )
+        )
+
+    async def async_turn_on(self, **kwargs: object) -> None:
+        """Turn on holiday mode with configured or default dates and temperature."""
+        now = datetime.now(UTC).date()
+
+        start_date = now
+        end_date = now + timedelta(days=DEFAULT_HOLIDAY_DAYS)
+        target_temp = DEFAULT_HOLIDAY_TEMP
+
+        # Retrieve helper entity values if set in hass registry
+        if self.hass:
+            registry = er.async_get(self.hass)
+            start_eid = registry.async_get_entity_id("date", DOMAIN, f"{self._mac}_holiday_start_date")
+            end_eid = registry.async_get_entity_id("date", DOMAIN, f"{self._mac}_holiday_end_date")
+            temp_eid = registry.async_get_entity_id("number", DOMAIN, f"{self._mac}_holiday_temperature")
+
+            if start_eid and (state := self.hass.states.get(start_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
+                with suppress(ValueError, TypeError):
+                    start_date = datetime.strptime(state.state, "%Y-%m-%d").date()
+
+            if end_eid and (state := self.hass.states.get(end_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
+                with suppress(ValueError, TypeError):
+                    end_date = datetime.strptime(state.state, "%Y-%m-%d").date()
+
+            if temp_eid and (state := self.hass.states.get(temp_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
+                with suppress(ValueError, TypeError):
+                    target_temp = float(state.state)
+
+        hex_payload = encode_holiday_payload(start_date, end_date, target_temp)
+
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
+        full_payload = f"#{hex_payload}"
+
+        _LOGGER.info("Turning ON holiday mode: %s -> %s", topic, full_payload)
+        await async_publish_safe(
+            self.hass, topic, full_payload, qos=1, logger=_LOGGER, description="turn_on holiday"
+        )
+
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_MASK_A7:08X}", qos=1, logger=_LOGGER, description="turn_on holiday sync"
+        )
+
+        self._is_on = True
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: object) -> None:
+        """Turn off (clear) holiday mode."""
+        topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
+        _LOGGER.info("Turning OFF holiday mode: %s -> %s", topic, PAYLOAD_CLEAR_HOLIDAY)
+
+        await async_publish_safe(
+            self.hass, topic, PAYLOAD_CLEAR_HOLIDAY, qos=1, logger=_LOGGER, description="turn_off holiday"
+        )
+
+        sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
+        await async_publish_safe(
+            self.hass, sync_topic, f"#{SYNC_MASK_A7:08X}", qos=1, logger=_LOGGER, description="turn_off holiday sync"
+        )
+
+        self._is_on = False
+        self.async_write_ha_state()
+

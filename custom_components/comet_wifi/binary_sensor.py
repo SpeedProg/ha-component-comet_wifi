@@ -13,7 +13,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import TOPIC_HOLIDAY_CONFIG
-from .helpers import async_dispatcher_signal, get_device_info
+from .helpers import async_dispatcher_signal, decode_holiday_payload, get_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,32 +85,13 @@ class CometWifiHolidaySensor(BinarySensorEntity):
 
         @callback
         def async_telemetry_received(hex_str: str) -> None:
-            if hex_str.upper() == "FFFFFFFFFFFFFFFFFF":
-                self._is_on = False
-                self._attributes = {}
-            elif len(hex_str) == 18:
-                try:
-                    start_hour = int(hex_str[0:2], 16)
-                    start_day = int(hex_str[2:4], 16)
-                    start_month = int(hex_str[4:6], 16)
-                    start_year = int(hex_str[6:8], 16) + 2000
-
-                    end_hour = int(hex_str[8:10], 16)
-                    end_day = int(hex_str[10:12], 16)
-                    end_month = int(hex_str[12:14], 16)
-                    end_year = int(hex_str[14:16], 16) + 2000
-
-                    temp_byte = int(hex_str[16:18], 16)
-                    temp = temp_byte / 2.0
-
-                    self._is_on = True
-                    self._attributes = {
-                        "start_date": f"{start_year:04d}-{start_month:02d}-{start_day:02d} {start_hour:02d}:00",
-                        "end_date": f"{end_year:04d}-{end_month:02d}-{end_day:02d} {end_hour:02d}:00",
-                        "target_temperature": temp,
-                    }
-                except ValueError:
-                    _LOGGER.error("Invalid holiday configuration payload: %s", hex_str)
+            if holiday_data := decode_holiday_payload(hex_str):
+                self._is_on = True
+                self._attributes = {
+                    "start_date": f"{holiday_data.start_date.isoformat()} {holiday_data.start_hour:02d}:00",
+                    "end_date": f"{holiday_data.end_date.isoformat()} {holiday_data.end_hour:02d}:00",
+                    "target_temperature": holiday_data.target_temperature,
+                }
             else:
                 self._is_on = False
                 self._attributes = {}
