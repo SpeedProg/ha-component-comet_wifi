@@ -10,6 +10,7 @@ WINDOW_CONFIG_KEY = "window_config"
 # Topic topology namespaces
 NAMESPACE_SET = "S"
 NAMESPACE_VALUE = "V"
+NAMESPACE_TIME = "T"
 
 # Topic suffix constants
 TOPIC_TARGET_TEMP = "A0"
@@ -34,13 +35,13 @@ TOPIC_COMM_TEST = "XX"
 TOPIC_AP_SECURITY = "BF"
 
 # MQTT discovery and broadcast parameters
-DISCOVERY_TOPIC_WILDCARD = "02/+/+/V/#"
+DISCOVERY_TOPIC_WILDCARD = f"02/+/+/{NAMESPACE_VALUE}/#"
 BROADCAST_MQTT_USERNAME = "FFFFFFFF"
 BROADCAST_MAC = "000000000004"
 # The device subscribes to 4 broadcast time topics with MACs 1-4.
 # The broker must publish the current time to ALL four every 60 seconds.
 BROADCAST_TIME_MACS = ["000000000001", "000000000002", "000000000003", "000000000004"]
-BROADCAST_TIME_TOPIC_TEMPLATE = "02/FFFFFFFF/{mac}/T/B7"
+BROADCAST_TIME_TOPIC_TEMPLATE = f"02/FFFFFFFF/{{mac}}/{NAMESPACE_TIME}/B7"
 
 # Presets matching topic BD
 PRESET_NORMAL = "Normal"
