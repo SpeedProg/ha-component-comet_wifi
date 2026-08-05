@@ -8,6 +8,8 @@ from comet_wifi.climate import CometWifiClimate
 from comet_wifi.const import (
     DEFAULT_WINDOW_DURATION,
     DOMAIN,
+    NAMESPACE_SET,
+    NAMESPACE_VALUE,
     SENSITIVITY_MIDDLE,
     SYNC_ALL,
     SYNC_OFFSET,
@@ -39,7 +41,7 @@ async def test_climate_target_temp_sync() -> None:
     climate.hass = hass
 
     with patch(
-        "comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
         # Happy Path: Set target temperature
         await climate.async_set_temperature(temperature=21.5)
@@ -77,8 +79,9 @@ async def test_climate_preset_mode_sync() -> None:
     climate.hass = hass
 
     with patch(
-        "comet_wifi.climate.mqtt.async_publish", new_callable=AsyncMock
+        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
+
         # Happy Path: Set preset mode to Window Open
         await climate.async_set_preset_mode("Window Open")
 
@@ -479,4 +482,97 @@ async def test_set_schedule_sync() -> None:
             "#00020000",
             qos=1,
             retain=False,
+        )
+
+
+@pytest.mark.asyncio
+async def test_async_setup_entry_subscribes_and_dispatches_namespaced_telemetry() -> None:
+    """Test that async_setup_entry subscribes to MQTT wildcard and routes V and S namespaces."""
+    hass = MagicMock()
+    hass.data = {"frontend_extra_module_url": set()}
+    hass.services = MagicMock()
+    hass.services.has_service = MagicMock(return_value=False)
+    hass.config_entries = MagicMock()
+    hass.config_entries.async_forward_entry_setups = AsyncMock()
+    hass.http = MagicMock()
+    hass.http.async_register_static_paths = AsyncMock()
+
+    mac = "001122334455"
+    entry = MagicMock(spec=ConfigEntry)
+    entry.entry_id = "test_entry"
+    entry.data = {
+        "mqtt_username": "test_device",
+        "mac_address": mac,
+        "name": "Test Thermostat",
+    }
+    entry.options = {}
+    entry.async_on_unload = MagicMock()
+
+    mock_unsub = MagicMock()
+    captured_callback = None
+
+    async def mock_subscribe(
+        hass_obj: MagicMock, topic: str, callback_func: MagicMock
+    ) -> MagicMock:
+        nonlocal captured_callback
+        if topic == f"02/+/{mac}/+/#":
+            captured_callback = callback_func
+        return mock_unsub
+
+    with (
+        patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock),
+        patch("comet_wifi.mqtt.async_subscribe", side_effect=mock_subscribe),
+        patch("comet_wifi.async_dispatcher_send") as mock_dispatcher_send,
+    ):
+        await async_setup_entry(hass, entry)
+
+        # 1. Verify subscription and async_on_unload registration
+        assert captured_callback is not None
+        entry.async_on_unload.assert_any_call(mock_unsub)
+
+
+        # 2. Simulate V/A1 telemetry message
+        msg_v = ReceiveMessage(
+            topic=f"02/test_device/{mac}/V/A1",
+            payload=b"#2C",
+            qos=0,
+            retain=False,
+            subscribed_topic=f"02/+/{mac}/+/#",
+            timestamp=0.0,
+        )
+        captured_callback(msg_v)
+
+        mock_dispatcher_send.assert_any_call(
+            hass,
+            f"comet_wifi_telemetry_{mac}_V_A1",
+            "2C",
+        )
+        mock_dispatcher_send.assert_any_call(
+            hass,
+            f"comet_wifi_telemetry_{mac}",
+            (NAMESPACE_VALUE, "A1", "2C"),
+        )
+
+        mock_dispatcher_send.reset_mock()
+
+        # 3. Simulate S/A3 command message (e.g. from app or external controller)
+        msg_s = ReceiveMessage(
+            topic=f"02/test_device/{mac}/S/A3",
+            payload=b"#0408000000",
+            qos=0,
+            retain=False,
+            subscribed_topic=f"02/+/{mac}/+/#",
+            timestamp=0.0,
+        )
+        captured_callback(msg_s)
+
+        mock_dispatcher_send.assert_any_call(
+            hass,
+            f"comet_wifi_telemetry_{mac}_S_A3",
+            "0408000000",
+        )
+        mock_dispatcher_send.assert_any_call(
+            hass,
+            f"comet_wifi_telemetry_{mac}",
+            (NAMESPACE_SET, "A3", "0408000000"),
         )

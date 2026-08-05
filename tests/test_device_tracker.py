@@ -3,7 +3,13 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.const import OFFLINE_TIMEOUT
+from comet_wifi.const import (
+    NAMESPACE_SET,
+    NAMESPACE_VALUE,
+    OFFLINE_TIMEOUT,
+    TOPIC_COMM_TEST,
+    TOPIC_TARGET_TEMP,
+)
 from comet_wifi.device_tracker import CometWifiDeviceTracker
 from homeassistant.components.device_tracker.const import SourceType
 import pytest
@@ -161,7 +167,7 @@ async def test_device_tracker_handle_device_seen_online() -> None:
     )
 
     with patch.object(tracker, "_update_last_seen") as mock_update:
-        tracker._handle_telemetry(("A0", "28"))
+        tracker._handle_telemetry((NAMESPACE_VALUE, TOPIC_TARGET_TEMP, "28"))
         mock_update.assert_called_once()
 
 
@@ -176,7 +182,7 @@ async def test_device_tracker_handle_device_seen_offline() -> None:
     )
 
     with patch.object(tracker, "_mark_offline") as mock_offline:
-        tracker._handle_telemetry(("XX", "COMM-LOSS"))
+        tracker._handle_telemetry((NAMESPACE_SET, TOPIC_COMM_TEST, "COMM-LOSS"))
         mock_offline.assert_called_once()
 
 

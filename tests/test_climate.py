@@ -1,112 +1,129 @@
-"""Tests for the Eurotronic Comet Wi-Fi Climate entity and its device tracker integration."""
+"""Tests for the Eurotronic Comet Wi-Fi Climate entity."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from comet_wifi import async_setup
 from comet_wifi.climate import CometWifiClimate
-from comet_wifi.const import DOMAIN
-from homeassistant.components.mqtt import ReceiveMessage
+from comet_wifi.const import (
+    DOMAIN,
+    NAMESPACE_VALUE,
+    PRESET_CALIBRATION,
+    PRESET_NORMAL,
+    PRESET_WINDOW_OPEN,
+    SCHEDULE_TOPICS,
+    TOPIC_CURRENT_TEMP,
+    TOPIC_OPERATING_MODE,
+    TOPIC_TARGET_TEMP,
+)
+from comet_wifi.helpers import async_dispatcher_signal
+from homeassistant.core import HomeAssistant
 import pytest
 
 
 @pytest.mark.asyncio
-async def test_device_tracker_callback_triggered_on_telemetry() -> None:
-    """Test that incoming telemetry fires the EVENT_DEVICE_SEEN event."""
+async def test_climate_dispatcher_listeners_connected() -> None:
+    """Test that CometWifiClimate connects to namespaced V telemetry dispatcher signals."""
     hass = MagicMock()
     entry = MagicMock()
 
+    mac = "001122334455"
     climate = CometWifiClimate(
         entry=entry,
         mqtt_username="test_device",
-        mac="001122334455",
+        mac=mac,
         name="Test Thermostat",
     )
     climate.hass = hass
 
-    with (
-        patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe,
-        patch("comet_wifi.climate.async_dispatcher_send") as mock_dispatcher_send,
-    ):
+    connected_signals: list[str] = []
+
+    def mock_connect(
+        hass_obj: HomeAssistant,
+        signal: str,
+        callback_func: Callable[[str], None],
+    ) -> MagicMock:
+        connected_signals.append(signal)
+        return MagicMock()
+
+    with patch("comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect):
         await climate.async_added_to_hass()
 
-        wildcard_callback = None
-        for call in mock_subscribe.call_args_list:
-            topic = call[0][1]
-            if topic == "02/+/001122334455/+/#":
-                wildcard_callback = call[0][2]
-                break
-
-        assert wildcard_callback is not None
-
-        msg = ReceiveMessage(
-            topic="02/test_device/001122334455/V/A1",
-            payload=b"#2C",
-            qos=0,
-            retain=False,
-            subscribed_topic="02/+/001122334455/+/#",
-            timestamp=0.0,
-        )
-        with patch.object(climate, "async_write_ha_state") as mock_write_state:
-            wildcard_callback(msg)
-            mock_write_state.assert_called_once()
-
-        # Verify the dispatcher signals were sent with correct data
-        mock_dispatcher_send.assert_any_call(
-            hass,
-            "comet_wifi_telemetry_001122334455_A1",
-            "2C",
-        )
-        mock_dispatcher_send.assert_any_call(
-            hass,
-            "comet_wifi_telemetry_001122334455",
-            ("A1", "2C"),
-        )
+    # Verify connected signals for target temp, current temp, operating mode, and all 7 schedule topics
+    expected_signals = [
+        async_dispatcher_signal(mac, TOPIC_TARGET_TEMP, NAMESPACE_VALUE),
+        async_dispatcher_signal(mac, TOPIC_CURRENT_TEMP, NAMESPACE_VALUE),
+        async_dispatcher_signal(mac, TOPIC_OPERATING_MODE, NAMESPACE_VALUE),
+        *[async_dispatcher_signal(mac, suffix, NAMESPACE_VALUE) for suffix in SCHEDULE_TOPICS],
+    ]
+    for sig in expected_signals:
+        assert sig in connected_signals, f"Expected signal {sig} not connected"
 
 
 @pytest.mark.asyncio
-async def test_device_tracker_event_fires_without_listeners() -> None:
-    """Test that telemetry fires EVENT_DEVICE_SEEN even without listeners."""
+async def test_climate_telemetry_updates_state() -> None:
+    """Test that incoming telemetry via dispatcher updates target and current temperatures."""
     hass = MagicMock()
     entry = MagicMock()
 
+    mac = "001122334455"
     climate = CometWifiClimate(
         entry=entry,
         mqtt_username="test_device",
-        mac="001122334455",
+        mac=mac,
         name="Test Thermostat",
     )
     climate.hass = hass
 
-    with (
-        patch("comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock) as mock_subscribe,
-        patch("comet_wifi.climate.async_dispatcher_send") as mock_dispatcher_send,
-    ):
+    callbacks: dict[str, Callable[[str], None]] = {}
+
+    def mock_connect(
+        hass_obj: HomeAssistant,
+        signal: str,
+        callback_func: Callable[[str], None],
+    ) -> MagicMock:
+        callbacks[signal] = callback_func
+        return MagicMock()
+
+    with patch("comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect):
         await climate.async_added_to_hass()
 
-        wildcard_callback = None
-        for call in mock_subscribe.call_args_list:
-            topic = call[0][1]
-            if topic == "02/+/001122334455/+/#":
-                wildcard_callback = call[0][2]
-                break
+    # 1. Target temperature update: 0x2A = 42 -> 21.0C
+    target_signal = async_dispatcher_signal(mac, TOPIC_TARGET_TEMP, NAMESPACE_VALUE)
+    assert target_signal in callbacks
+    with patch.object(climate, "async_write_ha_state") as mock_write:
+        callbacks[target_signal]("2A")
+        assert climate.target_temperature == 21.0
+        mock_write.assert_called_once()
 
-        assert wildcard_callback is not None
+    # 2. Current temperature update: 0x2C = 44 -> 22.0C
+    current_signal = async_dispatcher_signal(mac, TOPIC_CURRENT_TEMP, NAMESPACE_VALUE)
+    assert current_signal in callbacks
+    with patch.object(climate, "async_write_ha_state") as mock_write:
+        callbacks[current_signal]("2C")
+        assert climate.current_temperature == 22.0
+        mock_write.assert_called_once()
 
-        msg = ReceiveMessage(
-            topic="02/test_device/001122334455/V/A1",
-            payload=b"#2C",
-            qos=0,
-            retain=False,
-            subscribed_topic="02/+/001122334455/+/#",
-            timestamp=0.0,
-        )
-        with patch.object(climate, "async_write_ha_state") as mock_write_state:
-            wildcard_callback(msg)
-            mock_write_state.assert_called_once()
+    # 3. Operating mode update: 0x0006 -> calibration_active
+    mode_signal = async_dispatcher_signal(mac, TOPIC_OPERATING_MODE, NAMESPACE_VALUE)
+    assert mode_signal in callbacks
+    with patch.object(climate, "async_write_ha_state") as mock_write:
+        callbacks[mode_signal]("0006")
+        assert climate.preset_mode == PRESET_CALIBRATION
+        mock_write.assert_called_once()
 
-        # Dispatcher calls send regardless of whether listeners are registered
-        mock_dispatcher_send.assert_called()
+    # 4. Operating mode update: 0x0010 -> window_open
+    with patch.object(climate, "async_write_ha_state") as mock_write:
+        callbacks[mode_signal]("0010")
+        assert climate.preset_mode == PRESET_WINDOW_OPEN
+        mock_write.assert_called_once()
+
+    # 5. Operating mode update: 0x0000 -> normal
+    with patch.object(climate, "async_write_ha_state") as mock_write:
+        callbacks[mode_signal]("0000")
+        assert climate.preset_mode == PRESET_NORMAL
+        mock_write.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -116,41 +133,41 @@ async def test_schedule_decoding_weekdays() -> None:
     entry = MagicMock()
     hass.data = {DOMAIN: {}}
 
+    mac = "001122334455"
     climate = CometWifiClimate(
         entry=entry,
         mqtt_username="test_device",
-        mac="001122334455",
+        mac=mac,
         name="Test Thermostat",
     )
     climate.hass = hass
 
+    callbacks: dict[str, Callable[[str], None]] = {}
+
+    def mock_connect(
+        hass_obj: HomeAssistant,
+        signal: str,
+        callback_func: Callable[[str], None],
+    ) -> MagicMock:
+        callbacks[signal] = callback_func
+        return MagicMock()
+
     with patch("homeassistant.helpers.entity_registry.async_get") as mock_er_get:
         mock_er_get.return_value.async_get_entity_id.return_value = None
         with patch(
-            "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
-        ) as mock_subscribe:
+            "comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect
+        ):
             await climate.async_added_to_hass()
-            wildcard_callback = [
-                c[0][2]
-                for c in mock_subscribe.call_args_list
-                if c[0][1] == "02/+/001122334455/+/#"
-            ][0]
 
-            # Monday payload: #07A41838
-            # Setpoint 1: 05:00 (aligns to 04:40) 18.0C (sub-slot 2, A4 & 0x3F = 36 -> 18.0)
-            # Setpoint 2: 16:00 (aligns to 16:00) 28.0C (sub-slot 0, 38 & 0x3F = 56 -> 28.0)
-            msg = ReceiveMessage(
-                topic="02/test_device/001122334455/V/A8",
-                payload=b"#07A41838",
-                qos=0,
-                retain=False,
-                subscribed_topic="02/+/001122334455/+/#",
-                timestamp=0.0,
+            monday_signal = async_dispatcher_signal(
+                mac, SCHEDULE_TOPICS[0], NAMESPACE_VALUE
             )
-            with patch.object(climate, "async_write_ha_state"):
-                wildcard_callback(msg)
+            assert monday_signal in callbacks
 
-            # Monday payload: #07A41838
+            with patch.object(climate, "async_write_ha_state"):
+                callbacks[monday_signal]("07A41838")
+
+            # Monday payload: 07A41838
             # Slot 07: day=Mon(0), interval=7, base=7*40=280min=04:40
             #   temp A4 -> sub_slot=(A4>>6)&3=2, offset=2*10=20min, time=04:40+0:20=05:00, temp=(A4&3F)=36/2=18.0C
             # Slot 18: day=Mon(0), interval=24, base=24*40=960min=16:00
@@ -177,38 +194,42 @@ async def test_schedule_decoding_weekends() -> None:
     entry = MagicMock()
     hass.data = {DOMAIN: {}}
 
+    mac = "001122334455"
     climate = CometWifiClimate(
         entry=entry,
         mqtt_username="test_device",
-        mac="001122334455",
+        mac=mac,
         name="Test Thermostat",
     )
     climate.hass = hass
 
+    callbacks: dict[str, Callable[[str], None]] = {}
+
+    def mock_connect(
+        hass_obj: HomeAssistant,
+        signal: str,
+        callback_func: Callable[[str], None],
+    ) -> MagicMock:
+        callbacks[signal] = callback_func
+        return MagicMock()
+
     with patch("homeassistant.helpers.entity_registry.async_get") as mock_er_get:
         mock_er_get.return_value.async_get_entity_id.return_value = None
         with patch(
-            "comet_wifi.climate.mqtt.async_subscribe", new_callable=AsyncMock
-        ) as mock_subscribe:
+            "comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect
+        ):
             await climate.async_added_to_hass()
-            wildcard_callback = [
-                c[0][2]
-                for c in mock_subscribe.call_args_list
-                if c[0][1] == "02/+/001122334455/+/#"
-            ][0]
 
-            msg = ReceiveMessage(
-                topic="02/test_device/001122334455/V/AD",
-                payload=b"#BA15CA69D51ED7B9",
-                qos=0,
-                retain=False,
-                subscribed_topic="02/+/001122334455/+/#",
-                timestamp=0.0,
+            saturday_signal = async_dispatcher_signal(
+                mac, SCHEDULE_TOPICS[5], NAMESPACE_VALUE
             )
-            with patch.object(climate, "async_write_ha_state"):
-                wildcard_callback(msg)
+            assert saturday_signal in callbacks
 
-            # Saturday payload: #BA15CA69D51ED7B9
+
+            with patch.object(climate, "async_write_ha_state"):
+                callbacks[saturday_signal]("BA15CA69D51ED7B9")
+
+            # Saturday payload: BA15CA69D51ED7B9
             # BA15: slot=0xBA=186, day=Sat(5), interval=186-180=6, base=240min=04:00
             #   temp 15 -> sub_slot=0, time=04:00, temp=0x15&3F=21/2=10.5C
             # CA69: slot=0xCA=202, interval=22, base=880min=14:40

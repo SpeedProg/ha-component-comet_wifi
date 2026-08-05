@@ -3,7 +3,8 @@
 from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.const import BIT_SCHEDULE
+from comet_wifi.const import BIT_SCHEDULE, NAMESPACE_VALUE, TOPIC_SETTINGS_MASK
+from comet_wifi.helpers import async_dispatcher_signal
 from comet_wifi.switch import CometWifiSwitch
 from homeassistant.core import HomeAssistant
 import pytest
@@ -165,3 +166,33 @@ async def test_switch_optimistic_update() -> None:
         await switch.async_turn_off()
         assert switch.is_on is False
         mock_write_state.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_switch_subscribes_to_v_namespace_signal() -> None:
+    """Test that CometWifiSwitch connects to the V-namespaced dispatcher signal."""
+    hass = MagicMock()
+    entry = MagicMock()
+
+    mac = "001122334455"
+    switch = CometWifiSwitch(
+        hass=hass,
+        entry=entry,
+        mqtt_username="test_device",
+        mac=mac,
+        name="Test Thermostat",
+        key="lock",
+        bitmask=0x0400,
+        on_payload="#0408000000",
+        off_payload="#0004000000",
+    )
+
+    with patch("comet_wifi.switch.async_dispatcher_connect") as mock_connect:
+        await switch.async_added_to_hass()
+
+    assert mock_connect.call_count == 1
+    args = mock_connect.call_args[0]
+    assert args[0] == hass
+    assert args[1] == async_dispatcher_signal(mac, TOPIC_SETTINGS_MASK, NAMESPACE_VALUE)
+    assert callable(args[2])
+
