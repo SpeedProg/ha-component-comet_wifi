@@ -3,20 +3,17 @@
 import logging
 from typing import Any
 
-from homeassistant.components import mqtt
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
     ClimateEntityFeature,
     HVACAction,
     HVACMode,
 )
-from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
@@ -26,6 +23,7 @@ from .const import (
     MAX_TEMP,
     MIN_TEMP,
     NAMESPACE_SET,
+    NAMESPACE_VALUE,
     PAYLOAD_PRESET_CALIBRATION,
     PAYLOAD_PRESET_NORMAL,
     PAYLOAD_PRESET_WINDOW_OPEN,
@@ -51,10 +49,8 @@ from .const import (
     VAL_MODE_WINDOW_OPEN,
 )
 from .helpers import (
-    async_dispatcher_device_signal,
     async_dispatcher_signal,
     async_publish_safe,
-    decode_payload,
     get_device_info,
     make_topic,
 )
@@ -85,11 +81,11 @@ class CometWifiClimate(ClimateEntity):
         ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
     )
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
-    _attr_min_temp = MIN_TEMP
-    _attr_max_temp = MAX_TEMP
-    _attr_target_temperature_step = TARGET_TEMP_STEP
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
     _attr_preset_modes = [PRESET_NORMAL, PRESET_WINDOW_OPEN, PRESET_CALIBRATION]
+    _attr_target_temperature_step = TARGET_TEMP_STEP
+    _attr_min_temp = MIN_TEMP
+    _attr_max_temp = MAX_TEMP
 
     def __init__(
         self,
@@ -98,85 +94,69 @@ class CometWifiClimate(ClimateEntity):
         mac: str,
         name: str,
     ) -> None:
-        """Initialize the climate entity."""
+        """Initialize the Climate entity."""
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
         self._name = name
-        self._unique_id = f"{mac}"
-
-        self._target_temp: float | None = None
         self._current_temp: float | None = None
-        self._preset_mode: str = PRESET_NORMAL
+        self._target_temp: float | None = None
         self._last_active_target_temp: float = DEFAULT_TARGET_TEMP
-
-        # Telemetry debugging and schedules state
-        # Each day maps to a list of {time: "HH:MM", temperature: float}
+        self._preset_mode: str = PRESET_NORMAL
         self._schedules: dict[str, list[dict[str, str | float | int]]] = {
             day: [] for day in DAYS_OF_WEEK
         }
         self._holiday_entity_id: str | None = None
 
+        self._attr_unique_id = f"{mac}_climate"
+        self._attr_device_info = get_device_info(mac, name)
+
     @property
     def name(self) -> str:
-        """Return the name of the entity."""
+        """Return the display name for the entity."""
         return self._name
 
     @property
-    def unique_id(self) -> str:
-        """Return the unique ID of the entity."""
-        return self._unique_id
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device registry information."""
-        return get_device_info(self._mac, self._name)
-
-    @property
-    def target_temperature(self) -> float | None:
-        """Return target temperature."""
-        return self._target_temp
-
-    @property
     def current_temperature(self) -> float | None:
-        """Return current room temperature."""
+        """Return the current temperature."""
         return self._current_temp
 
     @property
+    def target_temperature(self) -> float | None:
+        """Return the target temperature."""
+        return self._target_temp
+
+    @property
     def hvac_mode(self) -> HVACMode:
-        """Return active HVAC mode."""
+        """Return current HVAC mode based on target temperature."""
         if self._target_temp is not None and self._target_temp <= MIN_TEMP:
             return HVACMode.OFF
         return HVACMode.HEAT
 
     @property
-    def hvac_action(self) -> HVACAction:
-        """Return active HVAC action."""
+    def hvac_action(self) -> HVACAction | None:
+        """Return current HVAC action."""
         if self.hvac_mode == HVACMode.OFF:
             return HVACAction.OFF
-        if (
-            self._target_temp is not None
-            and self._current_temp is not None
-            and self._target_temp > self._current_temp
-        ):
-            return HVACAction.HEATING
-        return HVACAction.IDLE
+        if self._current_temp is not None and self._target_temp is not None:
+            if self._current_temp < self._target_temp:
+                return HVACAction.HEATING
+            return HVACAction.IDLE
+        return None
 
     @property
-    def preset_mode(self) -> str:
-        """Return preset mode."""
+    def preset_mode(self) -> str | None:
+        """Return the current preset mode."""
         return self._preset_mode
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return raw telemetry and schedule attributes."""
+        """Return entity extra state attributes."""
         attrs: dict[str, Any] = {}
         for day in DAYS_OF_WEEK:
             attrs[f"schedule_{day}"] = self._schedules[day]
 
-        # Lazy lookup: retry if holiday binary sensor entity not yet resolved
-        # (sibling entity may not be registered yet during concurrent setup)
-        if not self._holiday_entity_id:
+        if not self._holiday_entity_id and self.hass:
             registry = er.async_get(self.hass)
             target_uid = f"{self._mac}_holiday"
             entity_id = registry.async_get_entity_id(
@@ -189,78 +169,86 @@ class CometWifiClimate(ClimateEntity):
             attrs["holiday_entity"] = self._holiday_entity_id
         return attrs
 
+
     async def async_added_to_hass(self) -> None:
-        """Subscribe to MQTT topics."""
+        """Connect to dispatcher signals for telemetry updates."""
 
-        # Consolidate all telemetry subscriptions (A0, A1, BD, A8-AE schedules etc.) into a single wildcard handler
         @callback
-        def async_telemetry_received(msg: ReceiveMessage) -> None:
-            topic_parts = msg.topic.split("/")
-            if len(topic_parts) >= 5:
-                suffix = topic_parts[-1]
-                payload_str = decode_payload(msg.payload)
-
-                if suffix == TOPIC_TARGET_TEMP:
-                    try:
-                        val = int(payload_str, 16)
-                        temp = val / 2.0
-                        self._target_temp = temp
-                        if temp > MIN_TEMP:
-                            self._last_active_target_temp = temp
-                    except ValueError:
-                        _LOGGER.error("Invalid target temp payload: %s", msg.payload)
-                elif suffix == TOPIC_CURRENT_TEMP:
-                    try:
-                        self._current_temp = int(payload_str, 16) / 2.0
-                    except ValueError:
-                        _LOGGER.error("Invalid current temp payload: %s", msg.payload)
-                elif suffix == TOPIC_OPERATING_MODE:
-                    try:
-                        val = int(payload_str, 16)
-                        known_bits = (
-                            VAL_MODE_CALIBRATION_BITS
-                            | VAL_MODE_KEYLOCK_ACTIVE
-                            | VAL_MODE_WINDOW_OPEN
-                        )
-                        if val & ~known_bits:
-                            _LOGGER.warning(
-                                "Unknown operating mode on BD: %s", payload_str
-                            )
-                        elif val & VAL_MODE_CALIBRATION_BITS:
-                            self._preset_mode = PRESET_CALIBRATION
-                        elif val & VAL_MODE_WINDOW_OPEN:
-                            self._preset_mode = PRESET_WINDOW_OPEN
-                        elif val == VAL_MODE_NORMAL:
-                            self._preset_mode = PRESET_NORMAL
-                    except ValueError:
-                        _LOGGER.error("Invalid preset payload: %s", msg.payload)
-                elif suffix in SCHEDULE_TOPICS:
-                    self._decode_schedule(suffix, payload_str)
-
-                # Broadcast raw telemetry to targeted sibling entities via dispatcher
-                async_dispatcher_send(
-                    self.hass,
-                    async_dispatcher_signal(self._mac, suffix),
-                    payload_str,
-                )
-                # Broadcast general telemetry update to device tracker
-                async_dispatcher_send(
-                    self.hass,
-                    async_dispatcher_device_signal(self._mac),
-                    (suffix, payload_str),
-                )
-
+        def async_target_temp_received(payload_str: str) -> None:
+            try:
+                val = int(payload_str, 16)
+                temp = val / 2.0
+                self._target_temp = temp
+                if temp > MIN_TEMP:
+                    self._last_active_target_temp = temp
                 self.async_write_ha_state()
+            except ValueError:
+                _LOGGER.error("Invalid target temp payload: %s", payload_str)
 
-        # Subscribe to wildcard for raw payload storage, state updates,
-        # schedule decoding, and tracker pings (across both V/ and S/ namespaces)
+        @callback
+        def async_current_temp_received(payload_str: str) -> None:
+            try:
+                self._current_temp = int(payload_str, 16) / 2.0
+                self.async_write_ha_state()
+            except ValueError:
+                _LOGGER.error("Invalid current temp payload: %s", payload_str)
+
+        @callback
+        def async_operating_mode_received(payload_str: str) -> None:
+            try:
+                val = int(payload_str, 16)
+                known_bits = (
+                    VAL_MODE_CALIBRATION_BITS
+                    | VAL_MODE_KEYLOCK_ACTIVE
+                    | VAL_MODE_WINDOW_OPEN
+                )
+                if val & ~known_bits:
+                    _LOGGER.warning("Unknown operating mode on BD: %s", payload_str)
+                elif val & VAL_MODE_CALIBRATION_BITS:
+                    self._preset_mode = PRESET_CALIBRATION
+                elif val & VAL_MODE_WINDOW_OPEN:
+                    self._preset_mode = PRESET_WINDOW_OPEN
+                elif val == VAL_MODE_NORMAL:
+                    self._preset_mode = PRESET_NORMAL
+                self.async_write_ha_state()
+            except ValueError:
+                _LOGGER.error("Invalid preset payload: %s", payload_str)
+
         self.async_on_remove(
-            await mqtt.async_subscribe(
+            async_dispatcher_connect(
                 self.hass,
-                f"02/+/{self._mac}/+/#",
-                async_telemetry_received,
+                async_dispatcher_signal(self._mac, TOPIC_TARGET_TEMP, NAMESPACE_VALUE),
+                async_target_temp_received,
             )
         )
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, TOPIC_CURRENT_TEMP, NAMESPACE_VALUE),
+                async_current_temp_received,
+            )
+        )
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                async_dispatcher_signal(self._mac, TOPIC_OPERATING_MODE, NAMESPACE_VALUE),
+                async_operating_mode_received,
+            )
+        )
+
+        for suffix in SCHEDULE_TOPICS:
+            @callback
+            def async_schedule_received(payload_str: str, s: str = suffix) -> None:
+                self._decode_schedule(s, payload_str)
+                self.async_write_ha_state()
+
+            self.async_on_remove(
+                async_dispatcher_connect(
+                    self.hass,
+                    async_dispatcher_signal(self._mac, suffix, NAMESPACE_VALUE),
+                    async_schedule_received,
+                )
+            )
 
     def _decode_schedule(self, suffix: str, payload: str) -> None:
         """Decode daily heating schedules from raw hex payload."""

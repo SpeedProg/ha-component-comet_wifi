@@ -18,7 +18,10 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
@@ -48,6 +51,7 @@ from .const import (
     TOPIC_SYNC,
 )
 from .helpers import (
+    async_dispatcher_device_signal,
     async_dispatcher_signal,
     async_publish_safe,
     decode_payload,
@@ -370,6 +374,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     mac = entry.data["mac_address"]
     _LOGGER.info("Comet Wi-Fi config entry set up for %s/%s", mqtt_username, mac)
 
+    # Ingress MQTT telemetry router for this device
+    @callback
+    def async_telemetry_received(msg: ReceiveMessage) -> None:
+        """Process incoming MQTT telemetry and commands for this device."""
+        parts = msg.topic.split("/")
+        if len(parts) < 5:
+            return
+
+        namespace = parts[-2]
+        suffix = parts[-1]
+        payload = decode_payload(msg.payload)
+
+        # 1. Targeted dispatch for (mac, suffix, namespace)
+        async_dispatcher_send(
+            hass,
+            async_dispatcher_signal(mac, suffix, namespace),
+            payload,
+        )
+
+        # 2. General device-level dispatch for device_tracker and diagnostics
+        async_dispatcher_send(
+            hass,
+            async_dispatcher_device_signal(mac),
+            (namespace, suffix, payload),
+        )
+
+    wildcard_topic = f"02/+/{mac}/+/#"
+    unsub_telemetry = await mqtt.async_subscribe(
+        hass, wildcard_topic, async_telemetry_received
+    )
+    entry.async_on_unload(unsub_telemetry)
+
     # Listen for firmware version telemetry to update Device Registry
     @callback
     def async_firmware_from_telemetry(payload: str) -> None:
@@ -392,6 +428,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             async_firmware_from_telemetry,
         )
     )
+
 
     # Register services once
     async def handle_set_schedule(call: ServiceCall) -> None:

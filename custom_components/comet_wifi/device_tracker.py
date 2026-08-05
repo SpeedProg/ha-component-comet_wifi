@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .const import OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT
+from .const import OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT, TOPIC_COMM_TEST
 from .helpers import async_dispatcher_device_signal, get_device_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -111,12 +111,18 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._is_online = False
 
     @callback
-    def _handle_telemetry(self, msg: tuple[str, str]) -> None:
-        suffix, payload = msg
-        if suffix == "XX" and payload == "COMM-LOSS":
+    def _handle_telemetry(self, msg: tuple[str, str, str] | tuple[str, str]) -> None:
+        if len(msg) == 3:
+            _namespace, suffix, payload = msg
+        else:
+            suffix, payload = msg
+
+        if suffix == TOPIC_COMM_TEST and payload == "COMM-LOSS":
             self._mark_offline()
         else:
             self._update_last_seen()
+
+
 
     @callback
     def _update_last_seen(self) -> None:
