@@ -6,6 +6,10 @@ DOMAIN = "comet_wifi"
 
 # Shared state keys in hass.data[DOMAIN]
 WINDOW_CONFIG_KEY = "window_config"
+HOLIDAY_CONFIG_KEY = "holiday_config"
+
+DEFAULT_HOLIDAY_TEMP = 15.0
+DEFAULT_HOLIDAY_DAYS = 7
 
 # Topic topology namespaces
 NAMESPACE_SET = "S"

@@ -1,5 +1,7 @@
 """Shared helpers for the Eurotronic Comet Wi-Fi integration."""
 
+from dataclasses import dataclass
+from datetime import date, timedelta
 import logging
 
 from homeassistant.components import mqtt
@@ -7,6 +9,83 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .const import DOMAIN, NAMESPACE_VALUE
+
+
+@dataclass
+class HolidayData:
+    """Decoded holiday configuration data."""
+
+    start_date: date
+    end_date: date
+    target_temperature: float
+    start_hour: int = 0
+    end_hour: int = 0
+
+
+def encode_holiday_payload(
+    start_date: date, end_date: date, target_temperature: float
+) -> str:
+    """Encode holiday start date, end date, and target temperature to 9-byte hex payload.
+
+    Safeguards against inverted date ranges by ensuring end_date >= start_date.
+
+    Args:
+        start_date: Holiday departure date.
+        end_date: Holiday return date.
+        target_temperature: Target temperature during holiday in Celsius.
+
+    Returns:
+        Formatted 9-byte hex string (e.g. ``'00DDMMYY00DDMMYYTT'``).
+    """
+    if end_date < start_date:
+        end_date = start_date + timedelta(days=1)
+
+    start_year_short = start_date.year % 100
+    end_year_short = end_date.year % 100
+    temp_val = int(target_temperature * 2.0)
+
+    return (
+        f"00{start_date.day:02X}{start_date.month:02X}{start_year_short:02X}"
+        f"00{end_date.day:02X}{end_date.month:02X}{end_year_short:02X}"
+        f"{temp_val:02X}"
+    )
+
+
+def decode_holiday_payload(hex_str: str) -> HolidayData | None:
+    """Decode 9-byte hex payload into HolidayData dataclass.
+
+    Args:
+        hex_str: 18-character hex string payload.
+
+    Returns:
+        HolidayData dataclass if valid, or None if cleared/invalid.
+    """
+    if hex_str.upper() == "FFFFFFFFFFFFFFFFFF" or len(hex_str) != 18:
+        return None
+
+    try:
+        start_hour = int(hex_str[0:2], 16)
+        start_day = int(hex_str[2:4], 16)
+        start_month = int(hex_str[4:6], 16)
+        start_year = int(hex_str[6:8], 16) + 2000
+
+        end_hour = int(hex_str[8:10], 16)
+        end_day = int(hex_str[10:12], 16)
+        end_month = int(hex_str[12:14], 16)
+        end_year = int(hex_str[14:16], 16) + 2000
+
+        temp_byte = int(hex_str[16:18], 16)
+        temp = temp_byte / 2.0
+
+        return HolidayData(
+            start_date=date(start_year, start_month, start_day),
+            end_date=date(end_year, end_month, end_day),
+            target_temperature=temp,
+            start_hour=start_hour,
+            end_hour=end_hour,
+        )
+    except ValueError:
+        return None
 
 
 def decode_payload(raw: bytes | bytearray | str) -> str:
