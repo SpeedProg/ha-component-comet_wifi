@@ -8,7 +8,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-import voluptuous as vol
 
 from .const import (
     DEFAULT_SENSITIVITY,
@@ -17,7 +16,6 @@ from .const import (
     NAMESPACE_SET,
     REVERSE_SENSITIVITY_MAP,
     SENSITIVITY_MAP,
-    SENSITIVITY_MIDDLE,
     SENSITIVITY_OPTIONS,
     SYNC_WINDOW_CONFIG,
     TOPIC_SYNC,
@@ -30,6 +28,7 @@ from .helpers import (
     get_device_info,
     make_topic,
 )
+from .number import _get_window_lock
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,6 +77,7 @@ class CometWifiWindowSensitivity(SelectEntity):
         self._device_name = name
 
         self._current_option: str | None = None
+        self._has_seen_telemetry = False
 
     @property
     def unique_id(self) -> str:
@@ -90,22 +90,17 @@ class CometWifiWindowSensitivity(SelectEntity):
         return get_device_info(self._mac, self._device_name)
 
     @property
+    def available(self) -> bool:
+        """Return True once first telemetry has been seen."""
+        return self._has_seen_telemetry
+
+    @property
     def current_option(self) -> str | None:
         """Return current selected sensitivity."""
         return self._current_option
 
     async def async_added_to_hass(self) -> None:
         """Listen for telemetry events for Window Open Config."""
-
-        # Initialize shared window config dict for this device
-        self.hass.data.setdefault(DOMAIN, {}).setdefault(WINDOW_CONFIG_KEY, {})
-        self.hass.data[DOMAIN][WINDOW_CONFIG_KEY].setdefault(
-            self._mac,
-            {
-                "sensitivity_byte": SENSITIVITY_MIDDLE,
-                "duration_minutes": DEFAULT_WINDOW_DURATION,
-            },
-        )
 
         @callback
         def async_telemetry_received(payload: str) -> None:
@@ -122,6 +117,7 @@ class CometWifiWindowSensitivity(SelectEntity):
                     self._current_option = SENSITIVITY_MAP.get(
                         sens_byte, DEFAULT_SENSITIVITY
                     )
+                    self._has_seen_telemetry = True
                     _LOGGER.debug(
                         "Window sensitivity updated: %s", self._current_option
                     )
@@ -142,40 +138,47 @@ class CometWifiWindowSensitivity(SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Select a new sensitivity option."""
         if option not in SENSITIVITY_OPTIONS:
-            raise vol.Invalid(f"Invalid sensitivity option: {option}")
+            raise ValueError(
+                f"Invalid window sensitivity option {option!r}; "
+                f"expected one of {SENSITIVITY_OPTIONS}"
+            )
+        async with _get_window_lock(self.hass, self._mac):
+            shared_config = (
+                self.hass.data.get(DOMAIN, {})
+                .get(WINDOW_CONFIG_KEY, {})
+                .get(self._mac, {})
+            )
+            duration_minutes = shared_config.get(
+                "duration_minutes", DEFAULT_WINDOW_DURATION
+            )
+            sens_byte = REVERSE_SENSITIVITY_MAP[option]
+            dur_byte = f"{duration_minutes:02X}"
+            payload = f"#{sens_byte}{dur_byte}"
 
-        shared_config = (
-            self.hass.data.get(DOMAIN, {}).get(WINDOW_CONFIG_KEY, {}).get(self._mac, {})
-        )
-        duration_minutes = shared_config.get(
-            "duration_minutes", DEFAULT_WINDOW_DURATION
-        )
-        sens_byte = REVERSE_SENSITIVITY_MAP.get(option, SENSITIVITY_MIDDLE)
-        dur_byte = f"{duration_minutes:02X}"
-        payload = f"#{sens_byte}{dur_byte}"
+            topic = make_topic(
+                self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG
+            )
+            _LOGGER.debug(
+                "Setting window open sensitivity on %s: %s", topic, payload
+            )
+            await async_publish_safe(
+                self.hass,
+                topic,
+                payload,
+                qos=1,
+                logger=_LOGGER,
+                description="sensitivity command",
+            )
 
-        topic = make_topic(
-            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG
-        )
-        _LOGGER.info("Setting window open sensitivity on %s: %s", topic, payload)
-        await async_publish_safe(
-            self.hass,
-            topic,
-            payload,
-            qos=1,
-            logger=_LOGGER,
-            description="sensitivity command",
-        )
-
-        # Use SYNC_WINDOW_CONFIG for setting commands
-        sync_topic = make_topic(
-            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
-        )
-        await async_publish_safe(
-            self.hass,
-            sync_topic,
-            f"#{SYNC_WINDOW_CONFIG:08X}",
-            qos=1,
-            logger=_LOGGER,
-            description="sensitivity sync",
-        )
+            # Use SYNC_WINDOW_CONFIG for setting commands
+            sync_topic = make_topic(
+                self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+            )
+            await async_publish_safe(
+                self.hass,
+                sync_topic,
+                f"#{SYNC_WINDOW_CONFIG:08X}",
+                qos=1,
+                logger=_LOGGER,
+                description="sensitivity sync",
+            )

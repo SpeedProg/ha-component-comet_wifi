@@ -12,6 +12,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
 import voluptuous as vol
 
+from .codecs import parse_topic
 from .const import (
     BROADCAST_MAC,
     BROADCAST_MQTT_USERNAME,
@@ -23,8 +24,8 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-MAC_REGEX = re.compile(r"^([0-9A-FA-F]{2}[:-]?){5}([0-9A-FA-F]{2})$")
-MQTT_USERNAME_REGEX = re.compile(r"^[0-9A-FA-F]{8}$")
+MAC_REGEX = re.compile(r"^([0-9A-Fa-f]{2}[:-]?){5}([0-9A-Fa-f]{2})$")
+MQTT_USERNAME_REGEX = re.compile(r"^[0-9A-Fa-f]{8}$")
 
 
 def clean_mac(mac: str) -> str:
@@ -45,14 +46,13 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, discovery_info: MqttServiceInfo
     ) -> ConfigFlowResult:
         """Handle MQTT discovery."""
-        topic_parts = discovery_info.topic.split("/")
-        if len(topic_parts) < 3 or topic_parts[0] != "02":
+        parsed = parse_topic(discovery_info.topic)
+        if parsed is None:
             return self.async_abort(reason="invalid_discovery_info")
 
-        mqtt_username = topic_parts[1]
-        mac = topic_parts[2]
+        mqtt_username, mac, _namespace, _suffix = parsed
 
-        if mqtt_username == "FFFFFFFF" or mac == "000000000004":
+        if mqtt_username == BROADCAST_MQTT_USERNAME or mac == BROADCAST_MAC:
             return self.async_abort(reason="invalid_discovery_info")
 
         mac_clean = clean_mac(mac)
@@ -73,16 +73,16 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # Set up a temporary wildcard listener to catch retained messages
                 @callback
                 def async_handle_discovery_message(msg: ReceiveMessage) -> None:
-                    topic_parts = msg.topic.split("/")
-                    if len(topic_parts) >= 5 and topic_parts[0] == "02":
-                        mqtt_username = topic_parts[1]
-                        mac = topic_parts[2]
-                        if (
-                            mqtt_username != BROADCAST_MQTT_USERNAME
-                            and mac != BROADCAST_MAC
-                        ):
-                            mac_clean = clean_mac(mac)
-                            self._discovered.setdefault(mac_clean, mqtt_username)
+                    parsed = parse_topic(msg.topic)
+                    if parsed is None:
+                        return
+                    mqtt_username, mac, _namespace, _suffix = parsed
+                    if (
+                        mqtt_username != BROADCAST_MQTT_USERNAME
+                        and mac != BROADCAST_MAC
+                    ):
+                        mac_clean = clean_mac(mac)
+                        self._discovered.setdefault(mac_clean, mqtt_username)
 
                 try:
                     unsubscribe = await mqtt.async_subscribe(
@@ -100,15 +100,21 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             selected_device = user_input.get("discovered_device")
             if selected_device and selected_device != "manual":
                 # Split selected_device (format: "MQTT_USERNAME|MAC")
-                dev_id, mac_addr = selected_device.split("|")
-                user_input["mqtt_username"] = dev_id
-                user_input["mac_address"] = mac_addr
+                try:
+                    dev_id, mac_addr = selected_device.split("|")
+                except ValueError:
+                    errors["base"] = "invalid_discovery_info"
+                else:
+                    user_input["mqtt_username"] = dev_id
+                    user_input["mac_address"] = mac_addr
 
             mqtt_username = user_input.get("mqtt_username", "").strip().upper()
             mac_address = user_input.get("mac_address", "").strip()
             mac_clean = clean_mac(mac_address)
             formatted_mac = ":".join(mac_clean[i : i + 2] for i in range(0, 12, 2))
-            name = user_input.get("name", "").strip() or f"Comet WiFi {formatted_mac}"
+            raw_name = user_input.get("name", "").strip()
+            sanitized_name = re.sub(r"[\x00-\x1F\x7F]", "", raw_name).strip()[:100]
+            name = sanitized_name or f"Comet WiFi {formatted_mac}"
 
             # Validation
             if not MQTT_USERNAME_REGEX.match(mqtt_username):

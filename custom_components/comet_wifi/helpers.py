@@ -3,12 +3,21 @@
 from dataclasses import dataclass
 from datetime import date, timedelta
 import logging
+import re
 
 from homeassistant.components import mqtt
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .const import DOMAIN, NAMESPACE_VALUE
+from .const import (
+    DOMAIN,
+    MAX_HOLIDAY_TEMP,
+    MIN_HOLIDAY_TEMP,
+    NAMESPACE_SET,
+    NAMESPACE_TIME,
+    NAMESPACE_VALUE,
+    SUFFIX_REGEX,
+)
 
 
 @dataclass
@@ -36,7 +45,15 @@ def encode_holiday_payload(
 
     Returns:
         Formatted 9-byte hex string (e.g. ``'00DDMMYY00DDMMYYTT'``).
+
+    Raises:
+        ValueError: If target temperature is outside 7.5-28.5C.
     """
+    if not MIN_HOLIDAY_TEMP <= target_temperature <= MAX_HOLIDAY_TEMP:
+        raise ValueError(
+            f"Holiday temperature {target_temperature} outside "
+            f"{MIN_HOLIDAY_TEMP}-{MAX_HOLIDAY_TEMP}C"
+        )
     if end_date < start_date:
         end_date = start_date + timedelta(days=1)
 
@@ -89,37 +106,47 @@ def decode_holiday_payload(hex_str: str) -> HolidayData | None:
 
 
 def decode_payload(raw: bytes | bytearray | str) -> str:
-    """Decode an MQTT payload, stripping the leading '#' protocol prefix.
+    """Decode an MQTT payload, stripping a single leading '#' protocol prefix.
 
     Args:
         raw: Raw MQTT payload, either bytes or a UTF-8 string.
 
     Returns:
-        The hex string portion of the payload with '#' stripped.
+        The hex string portion of the payload with a single leading '#' stripped.
     """
     if isinstance(raw, (bytes, bytearray)):
         raw = raw.decode("utf-8")
-    return raw.lstrip("#")
+    text = raw.strip()
+    return text.removeprefix("#").strip()
 
 
 def make_topic(mqtt_username: str, mac: str, namespace: str, suffix: str) -> str:
     """Build a Comet Wi-Fi MQTT topic string.
 
-    Pass ``'+'`` as *mqtt_username* to create a subscription-level wildcard
-    for any MQTT username.  The MAC address is the stable device identity;
-    the MQTT username in the topic path may change over time across
-    re-provisioning.
+    The MAC address is the stable device identity; the MQTT username in the
+    topic path may change over time across re-provisioning.
 
     Args:
-        mqtt_username: The MQTT username (e.g. ``'12345678'``) or
-            ``'+'`` for a wildcard subscription.
+        mqtt_username: The MQTT username (e.g. ``'12345678'``).
         mac: The device MAC address (e.g. ``'D4FDE...'``).
-        namespace: Topic namespace (e.g. ``NAMESPACE_SET``, ``NAMESPACE_VALUE``).
-        suffix: The topic register suffix (e.g. ``'A0'``, ``'A3'``).
+        namespace: Topic namespace (one of ``'S'``, ``'V'``, ``'T'``).
+        suffix: The topic register suffix (e.g. ``'A0'``, ``'XX'``).
 
     Returns:
         Full topic string: ``'02/{mqtt_username}/{mac}/{namespace}/{suffix}'``.
+
+    Raises:
+        ValueError: If any component is empty, contains MQTT wildcards, or
+            has an invalid namespace/suffix format.
     """
+    if not mqtt_username or any(c in mqtt_username for c in ("/", "+", "#")):
+        raise ValueError(f"Invalid mqtt_username: {mqtt_username!r}")
+    if not mac or any(c in mac for c in ("/", "+", "#")):
+        raise ValueError(f"Invalid mac: {mac!r}")
+    if namespace not in (NAMESPACE_SET, NAMESPACE_VALUE, NAMESPACE_TIME):
+        raise ValueError(f"Invalid namespace: {namespace!r}")
+    if suffix != "XX" and re.fullmatch(SUFFIX_REGEX, suffix) is None:
+        raise ValueError(f"Invalid suffix: {suffix!r}")
     return f"02/{mqtt_username}/{mac}/{namespace}/{suffix}"
 
 
@@ -141,13 +168,27 @@ def async_dispatcher_signal(
 
 
 def async_dispatcher_device_signal(mac: str) -> str:
-    """Generate dispatcher signal for general device telemetry (pings)."""
+    """Generate dispatcher signal for general device telemetry (pings).
+
+    Args:
+        mac: Clean 12-char device MAC address.
+
+    Returns:
+        Formatted signal string for device-level telemetry.
+    """
     return f"comet_wifi_telemetry_{mac}"
 
 
-
 def get_device_info(mac: str, name: str) -> DeviceInfo:
-    """Return standardized DeviceInfo for Eurotronic Comet Wi-Fi."""
+    """Return standardized DeviceInfo for Eurotronic Comet Wi-Fi.
+
+    Args:
+        mac: Clean 12-char device MAC address.
+        name: Human-readable device name.
+
+    Returns:
+        DeviceInfo for the Comet Wi-Fi device.
+    """
     return DeviceInfo(
         identifiers={(DOMAIN, mac)},
         name=name,
@@ -169,7 +210,24 @@ async def async_publish_safe(
 
     Catches any exception from mqtt.async_publish so callers don't
     propagate an unhandled traceback to the user.
+
+    Args:
+        hass: Home Assistant instance.
+        topic: Full MQTT topic to publish to.
+        payload: Payload string to publish.
+        qos: MQTT QoS level (must be 0, 1, or 2).
+        logger: Logger used for error reporting.
+        description: Optional short description for log messages.
+        retain: Whether to set the MQTT retain flag.
+
+    Returns:
+        True if publish succeeded, False otherwise.
+
+    Raises:
+        ValueError: If qos is not 0, 1, or 2.
     """
+    if qos not in (0, 1, 2):
+        raise ValueError(f"Invalid QoS {qos}; must be 0, 1, or 2")
     try:
         await mqtt.async_publish(hass, topic, payload, qos=qos, retain=retain)  # noqa: TID251
     except Exception as ex:  # noqa: BLE001

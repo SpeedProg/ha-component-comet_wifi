@@ -58,6 +58,13 @@ class CometWifiDeviceTracker(TrackerEntity):
 
         self._last_seen: datetime | None = None
         self._is_online = False
+        # Timestamp of the last COMM-LOSS report. Kept separate from
+        # _last_seen so timeout detection in _check_offline keeps working:
+        # _mark_offline must never refresh _last_seen.
+        self._comm_loss_at: datetime | None = None
+        # Timestamp of the last async_write_ha_state triggered by telemetry,
+        # used to throttle state writes to at most one per 60 s while online.
+        self._last_write: datetime | None = None
 
     @property
     def unique_id(self) -> str:
@@ -89,6 +96,9 @@ class CometWifiDeviceTracker(TrackerEntity):
         """Return connectivity details."""
         return {
             "last_seen": self._last_seen.isoformat() if self._last_seen else None,
+            "comm_loss_at": self._comm_loss_at.isoformat()
+            if self._comm_loss_at
+            else None,
             "timeout_threshold_hours": OFFLINE_TIMEOUT.total_seconds() / 3600,
         }
 
@@ -126,17 +136,33 @@ class CometWifiDeviceTracker(TrackerEntity):
 
     @callback
     def _update_last_seen(self) -> None:
-        """Update last seen timestamp and set state to online."""
-        self._last_seen = dt_util.utcnow()
+        """Update last seen timestamp and set state to online.
+
+        The timestamp is refreshed on every telemetry ping, but HA state
+        writes are throttled: a write happens only on an offline->online
+        flip or when more than 60 s elapsed since the previous write, so a
+        chatty device does not spam the state machine.
+        """
+        now = dt_util.utcnow()
+        self._last_seen = now
         if not self._is_online:
             self._is_online = True
             _LOGGER.info("Eurotronic Comet WiFi (%s) is ONLINE", self._mqtt_username)
-        self.async_write_ha_state()
+            self._last_write = now
+            self.async_write_ha_state()
+            return
+        if self._last_write is None or (now - self._last_write).total_seconds() > 60:
+            self._last_write = now
+            self.async_write_ha_state()
 
     @callback
     def _mark_offline(self) -> None:
-        """Mark device offline immediately (triggered by COMM-LOSS)."""
-        self._last_seen = dt_util.utcnow()
+        """Mark device offline immediately (triggered by COMM-LOSS).
+
+        Deliberately does NOT touch _last_seen so the periodic timeout
+        check keeps measuring silence from the last real telemetry.
+        """
+        self._comm_loss_at = dt_util.utcnow()
         if self._is_online:
             self._is_online = False
             _LOGGER.warning(

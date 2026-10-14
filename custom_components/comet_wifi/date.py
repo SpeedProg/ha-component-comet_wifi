@@ -57,11 +57,17 @@ class CometWifiHolidayStartDate(DateEntity):
         self._device_name = name
         self._attr_unique_id = f"{mac}_holiday_start_date"
         self._attr_native_value: date | None = None
+        self._has_seen_telemetry = False
 
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return get_device_info(self._mac, self._device_name)
+
+    @property
+    def available(self) -> bool:
+        """Return True once first telemetry has been seen."""
+        return self._has_seen_telemetry
 
     async def async_added_to_hass(self) -> None:
         """Listen for holiday configuration telemetry updates."""
@@ -72,6 +78,7 @@ class CometWifiHolidayStartDate(DateEntity):
                 self._attr_native_value = holiday_data.start_date
             else:
                 self._attr_native_value = None
+            self._has_seen_telemetry = True
             self.async_write_ha_state()
 
         self.async_on_remove(
@@ -111,11 +118,17 @@ class CometWifiHolidayEndDate(DateEntity):
         self._device_name = name
         self._attr_unique_id = f"{mac}_holiday_end_date"
         self._attr_native_value: date | None = None
+        self._has_seen_telemetry = False
 
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return get_device_info(self._mac, self._device_name)
+
+    @property
+    def available(self) -> bool:
+        """Return True once first telemetry has been seen."""
+        return self._has_seen_telemetry
 
     async def async_added_to_hass(self) -> None:
         """Listen for holiday configuration telemetry updates."""
@@ -126,6 +139,7 @@ class CometWifiHolidayEndDate(DateEntity):
                 self._attr_native_value = holiday_data.end_date
             else:
                 self._attr_native_value = None
+            self._has_seen_telemetry = True
             self.async_write_ha_state()
 
         self.async_on_remove(

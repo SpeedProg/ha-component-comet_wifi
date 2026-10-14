@@ -48,6 +48,9 @@ class CometWifiClearScheduleButton(ButtonEntity):
     Sends the A3 delete mask (#0000200000) which clears schedule data
     for all seven days. This is distinct from the schedule ON/OFF toggle
     which only bypasses schedules without deleting them.
+
+    Command-only entity with no telemetry source, so it is always
+    available (no _has_seen_telemetry gating possible).
     """
 
     _attr_has_entity_name = True
@@ -123,6 +126,10 @@ class CometWifiDeprovisionButton(ButtonEntity):
     _attr_has_entity_name = True
     _attr_translation_key = "factory_reset"
     _attr_icon = "mdi:factory"
+    # Flags this button as destructive so UIs can render an extra
+    # confirmation affordance. HA Button has no PRESS_CONFIRM mechanism,
+    # so the warning log below is the remaining guard.
+    _attr_extra_state_attributes = {"destructive": True}
 
     def __init__(
         self,
@@ -152,6 +159,9 @@ class CometWifiDeprovisionButton(ButtonEntity):
 
     async def async_press(self) -> None:
         """Trigger the factory reset / deprovisioning sequence."""
+        # No HA Button confirmation primitive exists (no PRESS_CONFIRM), so
+        # this executes immediately; the warning below plus the
+        # "destructive" attribute above are the only guards.
         # Phase 1: Base configuration purge on A3 (QoS 2 for guaranteed delivery)
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK

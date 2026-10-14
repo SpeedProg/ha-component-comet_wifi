@@ -245,3 +245,39 @@ STEP_WINDOW_DURATION = 1.0
 # Connectivity & Device Tracker Configuration
 OFFLINE_TIMEOUT = timedelta(hours=12)
 OFFLINE_CHECK_INTERVAL = timedelta(minutes=15)
+
+# Shared protocol hardening (additive only)
+SUFFIX_REGEX: str = r"^[A-F0-9]{2}$"
+MAX_SCHEDULE_HEX_LEN: int = 36
+MIN_HOLIDAY_TEMP: float = 7.5
+MAX_HOLIDAY_TEMP: float = 28.5
+SYNC_MASK_HOLIDAY: int = SYNC_MASK_A7
+TOPIC_SUFFIX_ALLOWLIST: frozenset[str] = frozenset(
+    [
+        "A0",
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7",
+        "A8",
+        "A9",
+        "AA",
+        "AB",
+        "AC",
+        "AD",
+        "AE",
+        "AF",
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "B6",
+        "BA",
+        "BD",
+        "BF",
+        "XX",
+    ]
+)

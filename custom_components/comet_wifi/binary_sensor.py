@@ -12,7 +12,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import TOPIC_HOLIDAY_CONFIG
+from .const import MAX_TEMP, MIN_TEMP, NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG
 from .helpers import async_dispatcher_signal, decode_holiday_payload, get_device_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,11 +54,14 @@ class CometWifiHolidaySensor(BinarySensorEntity):
         self._entry = entry
         self._mqtt_username = mqtt_username
         self._mac = mac
-        self._unique_id = f"{mac}_holiday"
+        # Suffix _sensor distinguishes this from the CometWifiHolidaySwitch
+        # which uses f"{mac}_holiday" — prevents entity registry collision.
+        self._unique_id = f"{mac}_holiday_sensor"
         self._device_name = name
 
         self._is_on: bool = False
         self._attributes: dict[str, str | float] = {}
+        self._has_seen_telemetry = False
 
     @property
     def unique_id(self) -> str:
@@ -69,6 +72,11 @@ class CometWifiHolidaySensor(BinarySensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return get_device_info(self._mac, self._device_name)
+
+    @property
+    def available(self) -> bool:
+        """Return True once first telemetry has been seen."""
+        return self._has_seen_telemetry
 
     @property
     def is_on(self) -> bool:
@@ -88,19 +96,29 @@ class CometWifiHolidaySensor(BinarySensorEntity):
             if holiday_data := decode_holiday_payload(hex_str):
                 self._is_on = True
                 self._attributes = {
-                    "start_date": f"{holiday_data.start_date.isoformat()} {holiday_data.start_hour:02d}:00",
-                    "end_date": f"{holiday_data.end_date.isoformat()} {holiday_data.end_hour:02d}:00",
-                    "target_temperature": holiday_data.target_temperature,
+                    "start_date": (
+                        f"{holiday_data.start_date.isoformat()} "
+                        f"{holiday_data.start_hour:02d}:00"
+                    )[:32],
+                    "end_date": (
+                        f"{holiday_data.end_date.isoformat()} "
+                        f"{holiday_data.end_hour:02d}:00"
+                    )[:32],
+                    "target_temperature": max(
+                        MIN_TEMP,
+                        min(MAX_TEMP, holiday_data.target_temperature),
+                    ),
                 }
             else:
                 self._is_on = False
                 self._attributes = {}
+            self._has_seen_telemetry = True
             self.async_write_ha_state()
 
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
-                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG),
+                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
                 async_telemetry_received,
             )
         )

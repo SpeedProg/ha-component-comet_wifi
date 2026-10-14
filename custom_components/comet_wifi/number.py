@@ -1,5 +1,6 @@
 """Support for Eurotronic Comet Wi-Fi Number entities."""
 
+import asyncio
 import logging
 
 from homeassistant.components.number import NumberEntity
@@ -12,7 +13,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DEFAULT_HOLIDAY_TEMP,
-    DEFAULT_WINDOW_DURATION,
     DOMAIN,
     MAX_TEMP,
     MAX_TEMP_OFFSET,
@@ -42,6 +42,25 @@ from .helpers import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _get_window_lock(hass: HomeAssistant, mac: str) -> asyncio.Lock:
+    """Return the per-device lock guarding window-config read-then-publish.
+
+    The lock lives in the shared ``hass.data`` window-config dict so both
+    CometWifiWindowDuration and CometWifiWindowSensitivity (see select.py)
+    serialize their read-modify-publish sequences on the same mutex. Sync
+    dispatcher callbacks stay lock-free: they run on the event loop where
+    the dict update itself is atomic. This mitigates the command-path race;
+    telemetry callbacks only ever overwrite whole keys.
+    """
+    shared = hass.data.setdefault(DOMAIN, {}).setdefault(WINDOW_CONFIG_KEY, {})
+    mac_config = shared.setdefault(mac, {})
+    lock = mac_config.get("_lock")
+    if not isinstance(lock, asyncio.Lock):
+        lock = asyncio.Lock()
+        mac_config["_lock"] = lock
+    return lock
 
 
 async def async_setup_entry(
@@ -90,6 +109,7 @@ class CometWifiTempOffset(NumberEntity):
         self._device_name = name
 
         self._native_value: float | None = 0.0
+        self._has_seen_telemetry = False
 
     @property
     def unique_id(self) -> str:
@@ -100,6 +120,11 @@ class CometWifiTempOffset(NumberEntity):
     def device_info(self) -> DeviceInfo:
         """Return device registry information."""
         return get_device_info(self._mac, self._device_name)
+
+    @property
+    def available(self) -> bool:
+        """Return True once first telemetry has been seen."""
+        return self._has_seen_telemetry
 
     @property
     def native_value(self) -> float | None:
@@ -117,6 +142,7 @@ class CometWifiTempOffset(NumberEntity):
                 if val >= 128:
                     val -= 256
                 self._native_value = val / 2.0
+                self._has_seen_telemetry = True
                 _LOGGER.debug("Temperature offset updated: %s", self._native_value)
                 self.async_write_ha_state()
             except ValueError:
@@ -142,7 +168,7 @@ class CometWifiTempOffset(NumberEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TEMP_OFFSET
         )
-        _LOGGER.info("Setting temperature offset on %s: %s", topic, payload)
+        _LOGGER.debug("Setting temperature offset on %s: %s", topic, payload)
         await async_publish_safe(
             self.hass,
             topic,
@@ -198,6 +224,7 @@ class CometWifiWindowDuration(NumberEntity):
         self._device_name = name
 
         self._native_value: float | None = None
+        self._has_seen_telemetry = False
 
     @property
     def unique_id(self) -> str:
@@ -210,22 +237,17 @@ class CometWifiWindowDuration(NumberEntity):
         return get_device_info(self._mac, self._device_name)
 
     @property
+    def available(self) -> bool:
+        """Return True once first telemetry has been seen."""
+        return self._has_seen_telemetry
+
+    @property
     def native_value(self) -> float | None:
         """Return native value."""
         return self._native_value
 
     async def async_added_to_hass(self) -> None:
         """Listen for telemetry events for Window Open Config."""
-
-        # Initialize shared window config dict for this device
-        self.hass.data.setdefault(DOMAIN, {}).setdefault(WINDOW_CONFIG_KEY, {})
-        self.hass.data[DOMAIN][WINDOW_CONFIG_KEY].setdefault(
-            self._mac,
-            {
-                "sensitivity_byte": SENSITIVITY_MIDDLE,
-                "duration_minutes": DEFAULT_WINDOW_DURATION,
-            },
-        )
 
         @callback
         def async_telemetry_received(payload: str) -> None:
@@ -240,6 +262,7 @@ class CometWifiWindowDuration(NumberEntity):
                         }
                     )
                     self._native_value = float(duration_minutes)
+                    self._has_seen_telemetry = True
                     _LOGGER.debug(
                         "Window duration updated: %s, sensitivity: %s",
                         self._native_value,
@@ -260,38 +283,48 @@ class CometWifiWindowDuration(NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Set new window open duration."""
         duration_minutes = int(value)
-        dur_byte = f"{duration_minutes:02X}"
-        shared_config = (
-            self.hass.data.get(DOMAIN, {}).get(WINDOW_CONFIG_KEY, {}).get(self._mac, {})
-        )
-        sensitivity_byte = shared_config.get("sensitivity_byte", SENSITIVITY_MIDDLE)
-        payload = f"#{sensitivity_byte}{dur_byte}"
+        if not MIN_WINDOW_DURATION <= duration_minutes <= MAX_WINDOW_DURATION:
+            raise ValueError(
+                f"Window duration {duration_minutes} out of range "
+                f"{MIN_WINDOW_DURATION:g}..{MAX_WINDOW_DURATION:g} minutes"
+            )
+        async with _get_window_lock(self.hass, self._mac):
+            dur_byte = f"{duration_minutes:02X}"
+            shared_config = (
+                self.hass.data.get(DOMAIN, {})
+                .get(WINDOW_CONFIG_KEY, {})
+                .get(self._mac, {})
+            )
+            sensitivity_byte = shared_config.get(
+                "sensitivity_byte", SENSITIVITY_MIDDLE
+            )
+            payload = f"#{sensitivity_byte}{dur_byte}"
 
-        topic = make_topic(
-            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG
-        )
-        _LOGGER.info("Setting window open duration on %s: %s", topic, payload)
-        await async_publish_safe(
-            self.hass,
-            topic,
-            payload,
-            qos=1,
-            logger=_LOGGER,
-            description="window_duration command",
-        )
+            topic = make_topic(
+                self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG
+            )
+            _LOGGER.debug("Setting window open duration on %s: %s", topic, payload)
+            await async_publish_safe(
+                self.hass,
+                topic,
+                payload,
+                qos=1,
+                logger=_LOGGER,
+                description="window_duration command",
+            )
 
-        # Use SYNC_WINDOW_CONFIG for setting commands
-        sync_topic = make_topic(
-            self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
-        )
-        await async_publish_safe(
-            self.hass,
-            sync_topic,
-            f"#{SYNC_WINDOW_CONFIG:08X}",
-            qos=1,
-            logger=_LOGGER,
-            description="window_duration sync",
-        )
+            # Use SYNC_WINDOW_CONFIG for setting commands
+            sync_topic = make_topic(
+                self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
+            )
+            await async_publish_safe(
+                self.hass,
+                sync_topic,
+                f"#{SYNC_WINDOW_CONFIG:08X}",
+                qos=1,
+                logger=_LOGGER,
+                description="window_duration sync",
+            )
 
 
 class CometWifiHolidayTemperature(NumberEntity):
@@ -320,6 +353,7 @@ class CometWifiHolidayTemperature(NumberEntity):
         self._device_name = name
         self._unique_id = f"{mac}_holiday_temperature"
         self._native_value: float = DEFAULT_HOLIDAY_TEMP
+        self._has_seen_telemetry = False
 
     @property
     def unique_id(self) -> str:
@@ -332,6 +366,11 @@ class CometWifiHolidayTemperature(NumberEntity):
         return get_device_info(self._mac, self._device_name)
 
     @property
+    def available(self) -> bool:
+        """Return True once first telemetry has been seen."""
+        return self._has_seen_telemetry
+
+    @property
     def native_value(self) -> float | None:
         """Return native value."""
         return self._native_value
@@ -341,9 +380,10 @@ class CometWifiHolidayTemperature(NumberEntity):
 
         @callback
         def async_telemetry_received(hex_str: str) -> None:
+            self._has_seen_telemetry = True
             if holiday_data := decode_holiday_payload(hex_str):
                 self._native_value = holiday_data.target_temperature
-                self.async_write_ha_state()
+            self.async_write_ha_state()
 
         self.async_on_remove(
             async_dispatcher_connect(

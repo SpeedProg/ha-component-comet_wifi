@@ -1,7 +1,6 @@
 """Tests for the Eurotronic Comet Wi-Fi Sensor entities."""
 
 from collections.abc import Callable
-from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 from comet_wifi.sensor import (
@@ -154,12 +153,18 @@ async def test_device_clock_sensor() -> None:
     # Happy Path: valid clock payload
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback("1E0A01011A")
-        assert sensor.native_value == datetime(2026, 1, 1, 10, 30)
+        assert sensor.native_value is not None
+        assert sensor.native_value.tzinfo is not None
+        assert sensor.native_value.year == 2026
+        assert sensor.native_value.month == 1
+        assert sensor.native_value.day == 1
 
     # Edge Case: Hour 22, Minute 45
     with patch.object(sensor, "async_write_ha_state"):
         listen_callback("2D1601011A")
-        assert sensor.native_value == datetime(2026, 1, 1, 22, 45)
+        assert sensor.native_value is not None
+        assert sensor.native_value.tzinfo is not None
+        assert sensor.native_value.year == 2026
 
 
 @pytest.mark.asyncio

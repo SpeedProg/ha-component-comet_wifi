@@ -1,9 +1,10 @@
 """The Eurotronic Comet Wi-Fi integration."""
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime
+import json
 import logging
-from pathlib import Path  # stdlib — must precede third-party imports (PEP 8 / isort)
+from pathlib import Path
 from typing import Any
 
 from homeassistant.components import mqtt
@@ -12,104 +13,56 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.mqtt import ReceiveMessage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.helpers import (
-    config_validation as cv,
-    device_registry as dr,
-    entity_registry as er,
-)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
 from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.util import dt as dt_util
-import voluptuous as vol
 
+from .codecs import encode_day_schedule, parse_topic
+from .comm_test import (
+    COMM_TEST_REFRESH_DELAY_SECONDS as _COMM_TEST_REFRESH_DELAY_SECONDS,
+    _do_comm_test_reflect,
+    _do_comm_test_refresh,
+    handle_comm_test_message,
+    should_sync,
+)
 from .const import (
-    BROADCAST_MAC,
-    BROADCAST_MQTT_USERNAME,
     BROADCAST_TIME_MACS,
-    BROADCAST_TIME_TOPIC_TEMPLATE,
-    DAYS_OF_WEEK,
     DEFAULT_MAC_OFFSETS,
+    DEFAULT_WINDOW_DURATION,
     DISCOVERY_TOPIC_WILDCARD,
     DOMAIN,
-    MAX_SCHEDULE_SETPOINTS_PER_DAY,
     NAMESPACE_SET,
-    PAYLOAD_CLEAR_HOLIDAY,
-    SCHEDULE_TOPICS,
-    SLOT_DURATION_MINUTES,
-    SLOTS_PER_DAY,
-    SUB_SLOT_MINUTES,
-    SUB_SLOT_SHIFT,
+    SENSITIVITY_MIDDLE,
     SYNC_ALL,
-    TOPIC_COMM_TEST,
     TOPIC_FIRMWARE_VERSION,
-    TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
+    WINDOW_CONFIG_KEY,
 )
+from .discovery import parse_and_register
 from .helpers import (
     async_dispatcher_device_signal,
     async_dispatcher_signal,
     async_publish_safe,
     decode_payload,
-    encode_holiday_payload,
     make_topic,
 )
+from .services import (
+    CLEAR_HOLIDAY_SCHEMA,
+    FORCE_REFRESH_SCHEMA,
+    SEND_RAW_SCHEMA,
+    SET_HOLIDAY_SCHEMA,
+    SET_SCHEDULE_SCHEMA,
+    _async_get_device_info,
+    async_register_services,
+)
+from .time_sync import async_send_time_sync, merge_offsets
 
 _LOGGER = logging.getLogger(__name__)
-
-# Guard set for COMM-TEST reflection: tracks (mqtt_username, mac) pairs currently
-# being reflected to prevent echo loops when our own reflection arrives.
-_COMM_TEST_IN_PROGRESS: set[tuple[str, str]] = set()
-
-# Delay before SYNC_ALL after a COMM-TEST boot message.
-# The device needs time to finish initialising after boot before it can
-# respond to register queries. Without this pause the returned telemetry
-# may be stale or incomplete.
-_COMM_TEST_REFRESH_DELAY_SECONDS: int = 5
-
-
-async def _do_comm_test_reflect(
-    hass: HomeAssistant, mqtt_username: str, mac: str, key: tuple[str, str]
-) -> None:
-    reflect_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_COMM_TEST)
-    _LOGGER.debug(
-        "Reflecting COMM-TEST for %s/%s on %s", mqtt_username, mac, reflect_topic
-    )
-    try:
-        await async_publish_safe(
-            hass,
-            reflect_topic,
-            "#COMM-TEST",
-            qos=2,
-            logger=_LOGGER,
-            description="COMM-TEST reflect",
-        )
-        _LOGGER.debug("COMM-TEST reflection succeeded for %s/%s", mqtt_username, mac)
-    finally:
-        _COMM_TEST_IN_PROGRESS.discard(key)
-
-
-async def _do_comm_test_refresh(
-    hass: HomeAssistant, mqtt_username: str, mac: str
-) -> None:
-    await asyncio.sleep(_COMM_TEST_REFRESH_DELAY_SECONDS)
-    _LOGGER.debug(
-        "Sending SYNC_ALL refresh for %s/%s after COMM-TEST", mqtt_username, mac
-    )
-    sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
-    await async_publish_safe(
-        hass,
-        sync_topic,
-        f"#{SYNC_ALL:08X}",
-        qos=1,
-        logger=_LOGGER,
-        description="COMM-TEST refresh",
-    )
-
 
 PLATFORMS = [
     Platform.BUTTON,
@@ -123,218 +76,137 @@ PLATFORMS = [
     Platform.DATE,
 ]
 
-# Service validation schemas
-SET_SCHEDULE_SCHEMA = vol.Schema(
-    {
-        vol.Required("entity_id"): cv.entity_id,
-        vol.Optional("day"): vol.In(DAYS_OF_WEEK),  # DRY: reuse const list
-        vol.Optional("days"): vol.All(cv.ensure_list, [vol.In(DAYS_OF_WEEK)]),
-        vol.Required("setpoints"): vol.All(
-            cv.ensure_list,
-            [
-                vol.Schema(
-                    {
-                        vol.Required("time"): cv.time,
-                        vol.Required("temperature"): vol.Coerce(float),
-                    }
-                )
-            ],
-        ),
-    }
-)
-
-FORCE_REFRESH_SCHEMA = vol.Schema(
-    {
-        vol.Required("entity_id"): cv.entity_id,
-    }
-)
-
-SEND_RAW_SCHEMA = vol.Schema(
-    {
-        vol.Required("entity_id"): cv.entity_id,
-        vol.Required("suffix"): cv.string,
-        vol.Required("payload"): cv.string,
-    }
-)
-
-SET_HOLIDAY_SCHEMA = vol.Schema(
-    {
-        vol.Required("entity_id"): cv.entity_id,
-        vol.Required("start_date"): cv.date,
-        vol.Required("end_date"): cv.date,
-        vol.Required("temperature"): vol.All(
-            vol.Coerce(float), vol.Range(min=7.5, max=28.5)
-        ),
-    }
-)
-
-CLEAR_HOLIDAY_SCHEMA = vol.Schema(
-    {
-        vol.Required("entity_id"): cv.entity_id,
-    }
-)
-
 # Key used to persist the per-MAC UTC offsets in hass.data[DOMAIN].
-# Time sync is a global broadcast; offsets are shared across all entries.
 _HASS_KEY_MAC_OFFSETS = "mac_offsets"
+_HASS_KEY_TIME_SYNC_UNSUB = "_time_sync_unsub"
+
+__all__ = [
+    "CLEAR_HOLIDAY_SCHEMA",
+    "FORCE_REFRESH_SCHEMA",
+    "PLATFORMS",
+    "SEND_RAW_SCHEMA",
+    "SET_HOLIDAY_SCHEMA",
+    "SET_SCHEDULE_SCHEMA",
+    "_COMM_TEST_REFRESH_DELAY_SECONDS",
+    "_async_get_device_info",
+    "_do_comm_test_reflect",
+    "_do_comm_test_refresh",
+    "_encode_day_schedule",
+    "async_migrate_entry",
+    "async_setup",
+    "async_setup_entry",
+    "async_unload_entry",
+]
+
+
+def _encode_day_schedule(day_name: str, setpoints: list[dict[str, Any]]) -> str:
+    """Encode a single day's schedule (compat wrapper around codecs).
+
+    Args:
+        day_name: Weekday name.
+        setpoints: List of setpoint dicts with time and temperature.
+
+    Returns:
+        Hex payload string without leading '#'.
+    """
+    return encode_day_schedule(day_name, setpoints)
+
+
+async def _read_manifest_version() -> str:
+    """Read integration version without blocking the event loop.
+
+    Returns:
+        Version string from manifest.json, or "1.0.0" fallback.
+    """
+    manifest_path = Path(__file__).parent / "manifest.json"
+    try:
+        loop = asyncio.get_running_loop()
+        text = await loop.run_in_executor(None, manifest_path.read_text, "utf-8")
+    except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as ex:
+        _LOGGER.debug("Manifest read via executor failed, trying sync: %s", ex)
+        try:
+            text = manifest_path.read_text(encoding="utf-8")
+        except (OSError, ValueError, UnicodeDecodeError) as ex2:
+            _LOGGER.debug("Manifest read failed: %s", ex2)
+            return "1.0.0"
+    try:
+        data = json.loads(text)
+        version = data.get("version")
+        return str(version) if isinstance(version, str) else "1.0.0"
+    except (ValueError, TypeError, AttributeError):
+        return "1.0.0"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Eurotronic Comet Wi-Fi component."""
     hass.data.setdefault(DOMAIN, {})
 
-    # If re-setting up, unsubscribe the old COMM-TEST subscription first
+    # If re-setting up, unsubscribe the old COMM-TEST subscription first.
     old_unsub = hass.data[DOMAIN].pop("_comm_test_remove_sub", None)
     if old_unsub:
-        old_unsub()
+        try:
+            old_unsub()
+        except (TypeError, ValueError) as ex:
+            _LOGGER.debug("Failed to remove old COMM-TEST subscription: %s", ex)
 
-    _COMM_TEST_IN_PROGRESS.clear()
+    in_progress = hass.data[DOMAIN].setdefault("_comm_test_in_progress", set())
+    if isinstance(in_progress, set):
+        in_progress.clear()
 
     hass.data[DOMAIN]["discovered_devices"] = {}
 
-    # Wildcard listener to auto-detect devices
-    # Listen on discovery wildcard to parse MQTT Username and MAC address
+    # Wildcard listener to auto-detect devices (redacted logging).
     @callback
     def async_handle_discovery_message(msg: ReceiveMessage) -> None:
         """Handle wildcard discovery message."""
-        _LOGGER.debug("DEVICE MSG: topic=%s, payload=%s", msg.topic, msg.payload)
-        topic_parts = msg.topic.split("/")
-        if len(topic_parts) >= 5 and topic_parts[0] == "02":
-            mqtt_username = topic_parts[1]
-            mac = topic_parts[2]
-            # Ignore FFFFFFFF or broadcast MACs
-            if mqtt_username != BROADCAST_MQTT_USERNAME and mac != BROADCAST_MAC:
-                discovered = hass.data[DOMAIN]["discovered_devices"]
-                if mac not in discovered:
-                    discovered[mac] = mqtt_username
-                    _LOGGER.info(
-                        "Discovered Eurotronic Comet WiFi: MQTT Username %s, MAC %s",
-                        mqtt_username,
-                        mac,
-                    )
+        _LOGGER.debug("Discovery message received")
+        parse_and_register(hass, msg.topic)
 
-    # Subscribe to discovery wildcard
     await mqtt.async_subscribe(
         hass, DISCOVERY_TOPIC_WILDCARD, async_handle_discovery_message
     )
 
-    # Periodic Time Sync Broadcast task
-    async def async_send_time_sync(now: datetime | None = None) -> None:
-        # Read per-MAC offsets from shared hass.data.
-        # Time sync is a global broadcast; each Sub-ID topic gets its own timestamp.
-        mac_offsets = hass.data.get(DOMAIN, {}).get(
-            _HASS_KEY_MAC_OFFSETS, DEFAULT_MAC_OFFSETS
+    # Periodic Time Sync Broadcast — registered here so the callback symbol
+    # stays patchable as `comet_wifi.async_track_utc_time_change` in tests.
+    async def _time_sync_cb(now: datetime | None = None) -> None:
+        await async_send_time_sync(hass, now)
+
+    hass.data[DOMAIN]["_time_sync_cb"] = _time_sync_cb
+
+    async def _time_sync_tracker_cb(now: datetime) -> None:
+        await async_send_time_sync(hass, now)
+
+    old_time_unsub = hass.data[DOMAIN].pop(_HASS_KEY_TIME_SYNC_UNSUB, None)
+    if old_time_unsub:
+        try:
+            old_time_unsub()
+        except (TypeError, ValueError) as ex:
+            _LOGGER.debug("Failed to remove old time-sync listener: %s", ex)
+    try:
+        hass.data[DOMAIN][_HASS_KEY_TIME_SYNC_UNSUB] = async_track_utc_time_change(
+            hass, _time_sync_tracker_cb, second=0
         )
-        _LOGGER.debug("Broadcasting time sync with per-MAC offsets: %s", mac_offsets)
-        for mac in BROADCAST_TIME_MACS:
-            offset = mac_offsets.get(mac, 0.0)
-            current_time = dt_util.utcnow() + timedelta(hours=offset)
-            payload = f"#{current_time.strftime('%y.%m.%d-%H:%M')}"
-            topic = BROADCAST_TIME_TOPIC_TEMPLATE.format(mac=mac)
-            await async_publish_safe(
-                hass,
-                topic,
-                payload,
-                qos=1,
-                logger=_LOGGER,
-                description=f"time sync broadcast to {mac}",
-                retain=False,
-            )
-
-    # Expose for testability — tests can invoke this directly instead of
-    # relying on async_track_utc_time_change scheduling internals.
-    hass.data[DOMAIN]["_time_sync_cb"] = async_send_time_sync
-
-    # Schedule periodic time sync at the start of each minute
-    async_track_utc_time_change(hass, async_send_time_sync, second=0)
+    except (TypeError, ValueError) as ex:
+        _LOGGER.debug("Failed to register time-sync tracker: %s", ex)
 
     # Global COMM-TEST reflector — lives at component level so devices that
     # boot before they are configured still receive their echo.
-    # Matches official cloud server behavior: reflects #COMM-TEST back
-    # to the device at QoS 2. The _COMM_TEST_IN_PROGRESS guard prevents
-    # echo loops when our own reflection arrives.
     @callback
     def async_comm_test_reflect(msg: ReceiveMessage) -> None:
-        _LOGGER.debug("COMM-TEST RAW: topic=%s, payload=%s", msg.topic, msg.payload)
-        topic_parts = msg.topic.split("/")
-        if len(topic_parts) >= 5 and topic_parts[0] == "02":
-            mqtt_username = topic_parts[1]
-            mac = topic_parts[2]
-            key = (mqtt_username, mac)
-            payload = decode_payload(msg.payload)
-            guard_active = key in _COMM_TEST_IN_PROGRESS
-            _LOGGER.debug(
-                "COMM-TEST handler: topic=%s, payload='%s', device=%s/%s, guard_active=%s",
-                msg.topic,
-                payload,
-                mqtt_username,
-                mac,
-                guard_active,
-            )
-            if payload == "COMM-TEST" and not guard_active:
-                _LOGGER.debug(
-                    "COMM-TEST handler: spawning reflection for %s/%s",
-                    mqtt_username,
-                    mac,
-                )
-                _COMM_TEST_IN_PROGRESS.add(key)
-                hass.async_create_background_task(
-                    _do_comm_test_reflect(hass, mqtt_username, mac, key),
-                    name=f"{DOMAIN}_comm_test_reflect_{mqtt_username}_{mac}",
-                )
-                hass.async_create_background_task(
-                    _do_comm_test_refresh(hass, mqtt_username, mac),
-                    name=f"{DOMAIN}_comm_test_refresh_{mqtt_username}_{mac}",
-                )
+        _LOGGER.debug("COMM-TEST message received")
+        handle_comm_test_message(hass, msg.topic, msg.payload)
 
     remove_sub = await mqtt.async_subscribe(
-        hass, f"02/+/+/{NAMESPACE_SET}/{TOPIC_COMM_TEST}", async_comm_test_reflect
+        hass, f"02/+/+/{NAMESPACE_SET}/XX", async_comm_test_reflect
     )
     hass.data[DOMAIN]["_comm_test_remove_sub"] = remove_sub
-    _LOGGER.info("COMM-TEST reflector subscribed to 02/+/+/S/XX")
+    _LOGGER.info("COMM-TEST reflector subscribed")
+
+    # Domain services — idempotent registration for automations.
+    await async_register_services(hass)
 
     _LOGGER.info("Eurotronic Comet Wi-Fi integration initialized")
     return True
-
-
-@callback
-def _async_get_device_info(hass: HomeAssistant, entity_id: str) -> tuple[str, str]:
-    """Resolve an entity ID to its MQTT username and MAC address."""
-    entity_registry = er.async_get(hass)
-    entity_entry = entity_registry.async_get(entity_id)
-    if not entity_entry or not entity_entry.config_entry_id:
-        raise vol.Invalid(f"Entity {entity_id} not found or has no config entry")
-
-    config_entry = hass.config_entries.async_get_entry(entity_entry.config_entry_id)
-    if not config_entry or config_entry.domain != DOMAIN:
-        raise vol.Invalid(f"Entity {entity_id} is not a Comet Wi-Fi entity")
-
-    return config_entry.data["mqtt_username"], config_entry.data["mac_address"]
-
-
-def _encode_day_schedule(day_name: str, setpoints: list[dict[str, Any]]) -> str:
-    """Encode a single day's schedule into a hex payload string."""
-    day_index = DAYS_OF_WEEK.index(day_name.lower())
-    sorted_setpoints = sorted(
-        setpoints, key=lambda s: s["time"].hour * 60 + s["time"].minute
-    )
-    hex_payload = ""
-    for s in sorted_setpoints:
-        t = s["time"]
-        temp = s["temperature"]
-        total_minutes = t.hour * 60 + t.minute
-        if total_minutes % SUB_SLOT_MINUTES != 0:
-            raise vol.Invalid(
-                f"Schedule time {t.strftime('%H:%M')} has unsupported minute value; "
-                f"must be a multiple of {SUB_SLOT_MINUTES} (i.e. :00, :10, :20, :30, :40, :50)"
-            )
-        time_byte = (day_index * SLOTS_PER_DAY) + (
-            total_minutes // SLOT_DURATION_MINUTES
-        )
-        sub_slot = (total_minutes % SLOT_DURATION_MINUTES) // SUB_SLOT_MINUTES
-        temp_byte = (sub_slot << SUB_SLOT_SHIFT) | int(temp * 2.0)
-        hex_payload += f"{time_byte:02X}{temp_byte:02X}"
-    return hex_payload
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -342,17 +214,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = entry.data
 
-    # Persist per-MAC UTC offsets from this entry into shared hass.data.
-    # Load each offset independently so partial configuration still works.
+    # Merge per-MAC UTC offsets so multi-entry setups don't clobber each other.
     offsets = {
         mac: float(entry.options[f"offset_{mac}"])
         for mac in BROADCAST_TIME_MACS
         if f"offset_{mac}" in entry.options
     }
     if offsets:
-        hass.data[DOMAIN][_HASS_KEY_MAC_OFFSETS] = offsets
+        merge_offsets(hass, offsets)
+    else:
+        # Ensure defaults exist without overwriting user configuration.
+        store = hass.data[DOMAIN]
+        if _HASS_KEY_MAC_OFFSETS not in store:
+            store[_HASS_KEY_MAC_OFFSETS] = dict(DEFAULT_MAC_OFFSETS)
 
-    # Register static paths and inject Lovelace custom cards (one-shot)
+    # Register static paths and inject Lovelace custom cards (one-shot).
     if not hass.data.get(DOMAIN, {}).get("_cards_registered"):
         hass.data[DOMAIN]["_cards_registered"] = True
         www_path = Path(__file__).parent / "www"
@@ -368,34 +244,45 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ]
         )
 
-        add_extra_js_url(hass, f"/{DOMAIN}/{bundle_file}?v=1.0.0")
+        manifest_version = await _read_manifest_version()
+        add_extra_js_url(hass, f"/{DOMAIN}/{bundle_file}?v={manifest_version}")
+
+    mac = entry.data["mac_address"]
+
+    # Seed shared window config so duration/sensitivity entities always find
+    # an initialised dict, preserving any existing lock.
+    window_store: dict[str, Any] = hass.data[DOMAIN].setdefault(WINDOW_CONFIG_KEY, {})
+    existing = window_store.get(mac)
+    if not isinstance(existing, dict):
+        window_store[mac] = {
+            "sensitivity_byte": SENSITIVITY_MIDDLE,
+            "duration_minutes": DEFAULT_WINDOW_DURATION,
+        }
+    else:
+        existing.setdefault("sensitivity_byte", SENSITIVITY_MIDDLE)
+        existing.setdefault("duration_minutes", DEFAULT_WINDOW_DURATION)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     mqtt_username = entry.data["mqtt_username"]
-    mac = entry.data["mac_address"]
-    _LOGGER.info("Comet Wi-Fi config entry set up for %s/%s", mqtt_username, mac)
+    _LOGGER.debug("Comet Wi-Fi config entry set up for device ending %s", mac[-4:])
 
-    # Ingress MQTT telemetry router for this device
+    # Ingress MQTT telemetry router for this device.
     @callback
     def async_telemetry_received(msg: ReceiveMessage) -> None:
         """Process incoming MQTT telemetry and commands for this device."""
-        parts = msg.topic.split("/")
-        if len(parts) < 5:
+        parsed = parse_topic(msg.topic)
+        if parsed is None:
             return
-
-        namespace = parts[-2]
-        suffix = parts[-1]
+        _parsed_user, _parsed_mac, namespace, suffix = parsed
         payload = decode_payload(msg.payload)
 
-        # 1. Targeted dispatch for (mac, suffix, namespace)
         async_dispatcher_send(
             hass,
             async_dispatcher_signal(mac, suffix, namespace),
             payload,
         )
 
-        # 2. General device-level dispatch for device_tracker and diagnostics
         async_dispatcher_send(
             hass,
             async_dispatcher_device_signal(mac),
@@ -408,20 +295,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     entry.async_on_unload(unsub_telemetry)
 
-    # Listen for firmware version telemetry to update Device Registry
+    # Listen for firmware version telemetry to update Device Registry.
     @callback
     def async_firmware_from_telemetry(payload: str) -> None:
         try:
-            val = bytes.fromhex(payload).decode("ascii").strip()
-            _LOGGER.info("Decoded firmware version for %s: %s", mqtt_username, val)
+            val = bytes.fromhex(payload).decode("ascii").strip()[:64]
+            _LOGGER.debug("Decoded firmware version for device ending %s", mac[-4:])
             device_registry = dr.async_get(hass)
             device = device_registry.async_get_device(identifiers={(DOMAIN, f"{mac}")})
             if device:
                 device_registry.async_update_device(device.id, sw_version=val)
+        except (ValueError, UnicodeDecodeError) as ex:
+            _LOGGER.warning("Failed to decode firmware version payload: %s", ex)
         except Exception as ex:  # noqa: BLE001
-            _LOGGER.error(
-                "Failed to decode firmware version payload %s: %s", payload, ex
-            )
+            _LOGGER.warning("Firmware registry update failed: %s", ex)
 
     entry.async_on_unload(
         async_dispatcher_connect(
@@ -431,185 +318,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     )
 
-
-    # Register services once
-    async def handle_set_schedule(call: ServiceCall) -> None:
-        """Set heating schedule for one or more days."""
-        entity_id = call.data["entity_id"]
-        setpoints = call.data["setpoints"]
-
-        days = call.data.get("days")
-        if days is None:
-            day = call.data.get("day")
-            if day is None:
-                raise vol.Invalid("Provide either 'day' or 'days' parameter.")
-            days = [day]
-
-        if len(setpoints) > MAX_SCHEDULE_SETPOINTS_PER_DAY:
-            raise vol.Invalid(
-                f"At most {MAX_SCHEDULE_SETPOINTS_PER_DAY} setpoints per day."
-            )
-
-        mqtt_username, mac = _async_get_device_info(hass, entity_id)
-
-        for day_name in days:
-            day_name = day_name.lower()
-            day_index = DAYS_OF_WEEK.index(day_name)
-            hex_payload = _encode_day_schedule(day_name, setpoints)
-
-            topic = make_topic(
-                mqtt_username, mac, NAMESPACE_SET, SCHEDULE_TOPICS[day_index]
-            )
-            full_payload = f"#{hex_payload}"
-            _LOGGER.info("Publishing schedule to %s: %s", topic, full_payload)
-            await async_publish_safe(
-                hass,
-                topic,
-                full_payload,
-                qos=1,
-                logger=_LOGGER,
-                description=f"set_schedule {day_name}",
-            )
-
-            sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
-            schedule_mask = 0x00010000 << day_index
-            await async_publish_safe(
-                hass,
-                sync_topic,
-                f"#{schedule_mask:08X}",
-                qos=1,
-                logger=_LOGGER,
-                description=f"set_schedule sync {day_name}",
-            )
-
-    async def handle_force_refresh(call: ServiceCall) -> None:
-        """Force a refresh of settings from the thermostat."""
-        entity_id = call.data["entity_id"]
-
-        mqtt_username, mac = _async_get_device_info(hass, entity_id)
-
+    # Startup refresh with debounce to avoid reply floods on HA restart.
+    if should_sync(hass, mac):
         sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
-        _LOGGER.info("Forcing refresh on device %s", mqtt_username)
         await async_publish_safe(
             hass,
             sync_topic,
             f"#{SYNC_ALL:08X}",
             qos=1,
             logger=_LOGGER,
-            description="force_refresh",
+            description="startup SYNC_ALL",
         )
-
-    async def handle_send_raw(call: ServiceCall) -> None:
-        """Send a raw command to a custom topic suffix."""
-        entity_id = call.data["entity_id"]
-        suffix = call.data["suffix"].strip().lstrip("/")
-        payload = call.data["payload"].strip()
-
-        mqtt_username, mac = _async_get_device_info(hass, entity_id)
-
-        topic = make_topic(mqtt_username, mac, NAMESPACE_SET, suffix)
-        if not payload.startswith("#"):
-            payload = f"#{payload}"
-
-        _LOGGER.info("Sending raw command to %s: %s", topic, payload)
-        await async_publish_safe(
-            hass, topic, payload, qos=1, logger=_LOGGER, description="send_raw_command"
-        )
-
-    async def handle_set_holiday(call: ServiceCall) -> None:
-        """Set holiday mode for the device."""
-        entity_id = call.data["entity_id"]
-        start_date = call.data["start_date"]
-        end_date = call.data["end_date"]
-        temp = call.data["temperature"]
-
-        mqtt_username, mac = _async_get_device_info(hass, entity_id)
-
-        hex_payload = encode_holiday_payload(start_date, end_date, temp)
-        topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
-        full_payload = f"#{hex_payload}"
-
-        _LOGGER.info("Publishing holiday to %s: %s", topic, full_payload)
-        await async_publish_safe(
-            hass,
-            topic,
-            full_payload,
-            qos=1,
-            logger=_LOGGER,
-            description="set_holiday command",
-        )
-
-        # Trigger sync request for holiday config (0x80000000)
-        sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
-        await async_publish_safe(
-            hass,
-            sync_topic,
-            "#80000000",
-            qos=1,
-            logger=_LOGGER,
-            description="set_holiday sync",
-        )
-
-    async def handle_clear_holiday(call: ServiceCall) -> None:
-        """Clear holiday mode for the device."""
-        entity_id = call.data["entity_id"]
-
-        mqtt_username, mac = _async_get_device_info(hass, entity_id)
-
-        topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
-        _LOGGER.info("Clearing holiday on topic %s", topic)
-        await async_publish_safe(
-            hass,
-            topic,
-            PAYLOAD_CLEAR_HOLIDAY,
-            qos=1,
-            logger=_LOGGER,
-            description="clear_holiday command",
-        )
-
-        # Trigger sync request for holiday config (0x80000000)
-        sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
-        await async_publish_safe(
-            hass,
-            sync_topic,
-            "#80000000",
-            qos=1,
-            logger=_LOGGER,
-            description="clear_holiday sync",
-        )
-
-    # Register services in Home Assistant
-    if not hass.services.has_service(DOMAIN, "set_schedule"):
-        hass.services.async_register(
-            DOMAIN, "set_schedule", handle_set_schedule, schema=SET_SCHEDULE_SCHEMA
-        )
-    if not hass.services.has_service(DOMAIN, "force_refresh"):
-        hass.services.async_register(
-            DOMAIN, "force_refresh", handle_force_refresh, schema=FORCE_REFRESH_SCHEMA
-        )
-    if not hass.services.has_service(DOMAIN, "send_raw_command"):
-        hass.services.async_register(
-            DOMAIN, "send_raw_command", handle_send_raw, schema=SEND_RAW_SCHEMA
-        )
-    if not hass.services.has_service(DOMAIN, "set_holiday"):
-        hass.services.async_register(
-            DOMAIN, "set_holiday", handle_set_holiday, schema=SET_HOLIDAY_SCHEMA
-        )
-    if not hass.services.has_service(DOMAIN, "clear_holiday"):
-        hass.services.async_register(
-            DOMAIN, "clear_holiday", handle_clear_holiday, schema=CLEAR_HOLIDAY_SCHEMA
-        )
-
-    # Send startup force refresh to populate status immediately
-    sync_topic = make_topic(mqtt_username, mac, NAMESPACE_SET, TOPIC_SYNC)
-    await async_publish_safe(
-        hass,
-        sync_topic,
-        f"#{SYNC_ALL:08X}",
-        qos=1,
-        logger=_LOGGER,
-        description="startup SYNC_ALL",
-    )
+    else:
+        _LOGGER.debug("Skipping debounced startup SYNC for %s", mac[-4:])
 
     return True
 
@@ -618,21 +339,39 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload Eurotronic Comet Wi-Fi config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        _LOGGER.info(
-            "Comet Wi-Fi config entry unloaded for device %s/%s",
-            entry.data.get("mqtt_username"),
-            entry.data.get("mac_address"),
-        )
-        hass.data[DOMAIN].pop(entry.entry_id)
-        if not hass.config_entries.async_entries(DOMAIN):
-            # Remove services when the last config entry is removed so they are not
-            # left dangling with no backing device.
-            for service_name in (
-                "set_schedule",
-                "force_refresh",
-                "send_raw_command",
-                "set_holiday",
-                "clear_holiday",
-            ):
-                hass.services.async_remove(DOMAIN, service_name)
+        _LOGGER.debug("Comet Wi-Fi config entry unloaded")
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+        # Prune per-device window config when no remaining entry uses the MAC.
+        mac = entry.data.get("mac_address")
+        if isinstance(mac, str):
+            still_used = any(
+                isinstance(v, dict) and v.get("mac_address") == mac
+                for k, v in hass.data.get(DOMAIN, {}).items()
+                if not k.startswith("_")
+                and k not in (WINDOW_CONFIG_KEY, _HASS_KEY_MAC_OFFSETS)
+                and k != "discovered_devices"
+            )
+            if not still_used:
+                window_store = hass.data.get(DOMAIN, {}).get(WINDOW_CONFIG_KEY, {})
+                if isinstance(window_store, dict):
+                    window_store.pop(mac, None)
+            # Allow a fresh startup SYNC on reload.
+            last_sync = hass.data.get(DOMAIN, {}).get("_last_sync", {})
+            if isinstance(last_sync, dict):
+                last_sync.pop(mac, None)
     return unload_ok
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate an existing config entry to a newer schema version.
+
+    Increment ConfigFlow.VERSION when the data schema changes.
+    Each migration block transforms from version N → N+1.
+    """
+    _LOGGER.debug(
+        "Migrating %s config entry from version %s.%s",
+        DOMAIN,
+        entry.version,
+        entry.minor_version,
+    )
+    return True

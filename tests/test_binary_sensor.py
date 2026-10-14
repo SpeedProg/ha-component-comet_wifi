@@ -14,6 +14,9 @@ async def test_holiday_sensor() -> None:
     hass = MagicMock()
     entry = MagicMock()
     sensor = CometWifiHolidaySensor(hass, entry, "test_device", "001122334455", "Test")
+    # Unique ID must use _holiday_sensor suffix to avoid collision with
+    # CometWifiHolidaySwitch which uses {mac}_holiday.
+    assert sensor.unique_id == "001122334455_holiday_sensor"
 
     listen_callback = None
 

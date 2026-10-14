@@ -298,6 +298,9 @@ async def test_startup_and_force_refresh_sync() -> None:
         patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish,
         patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock),
     ):
+        # Component setup registers services
+        await async_setup(hass, {})
+
         # Happy Path: Config entry setup
         await async_setup_entry(hass, entry)
 
@@ -442,6 +445,7 @@ async def test_set_schedule_sync() -> None:
         patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish,
         patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock),
     ):
+        await async_setup(hass, {})
         await async_setup_entry(hass, entry)
 
         # Retrieve registered set_schedule service callback

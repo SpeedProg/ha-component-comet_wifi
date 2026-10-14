@@ -1,6 +1,6 @@
 """Support for Eurotronic Comet Wi-Fi Sensor entities."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 import logging
 
 from homeassistant.components.sensor import (
@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import (
     TOPIC_AP_SECURITY,
@@ -38,7 +39,13 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class CometWifiSensorBase(SensorEntity):
-    """Base class for Comet Wi-Fi diagnostic sensors."""
+    """Base class for Comet Wi-Fi diagnostic sensors.
+
+    Availability is telemetry-driven and anon-broker compatible: the entity
+    stays unavailable until its first dispatcher message arrives, then
+    remains available. No per-entity timers are used (only the device
+    tracker runs a periodic check).
+    """
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -60,6 +67,7 @@ class CometWifiSensorBase(SensorEntity):
         self._mac = mac
         self._unique_id = f"{mac}_{unique_id_suffix}"
         self._device_name = name
+        self._has_seen_telemetry = False
 
     @property
     def unique_id(self) -> str:
@@ -71,6 +79,11 @@ class CometWifiSensorBase(SensorEntity):
         """Return device registry information."""
         return get_device_info(self._mac, self._device_name)
 
+    @property
+    def available(self) -> bool:
+        """Return True once first telemetry has been seen."""
+        return self._has_seen_telemetry
+
     async def async_added_to_hass(self) -> None:
         """Listen for telemetry events matching this sensor."""
 
@@ -78,6 +91,7 @@ class CometWifiSensorBase(SensorEntity):
         def async_telemetry_received(payload: str) -> None:
             try:
                 if self._handle_update(payload):
+                    self._has_seen_telemetry = True
                     self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error(
@@ -131,7 +145,10 @@ class CometWifiRSSI(CometWifiSensorBase):
         try:
             self._native_value = int(payload)
         except ValueError:
-            val = int(payload, 16)
+            try:
+                val = int(payload, 16)
+            except ValueError:
+                return False
             if val >= 128:
                 val -= 256
             self._native_value = val
@@ -166,7 +183,7 @@ class CometWifiBatterySensor(CometWifiSensorBase):
 
     def _handle_update(self, payload: str) -> bool:
         val = int(payload, 16)
-        self._native_value = min(100, val)
+        self._native_value = max(0, min(100, val))
         return True
 
 
@@ -249,14 +266,21 @@ class CometWifiDeviceClock(CometWifiSensorBase):
     def _handle_update(self, payload: str) -> bool:
         if len(payload) != 10:
             return False
-        minute = int(payload[0:2], 16)
-        hour = int(payload[2:4], 16)
-        day = int(payload[4:6], 16)
-        month = int(payload[6:8], 16)
-        year = int(payload[8:10], 16) + 2000
+        try:
+            minute = int(payload[0:2], 16)
+            hour = int(payload[2:4], 16)
+            day = int(payload[4:6], 16)
+            month = int(payload[6:8], 16)
+            year = int(payload[8:10], 16) + 2000
+        except ValueError:
+            return False
         if not (0 <= hour <= 23 and 0 <= minute <= 59):
             return False
-        self._native_value = datetime(year, month, day, hour, minute)
+        try:
+            naive = datetime(year, month, day, hour, minute)
+        except ValueError:
+            return False
+        self._native_value = dt_util.as_local(naive.replace(tzinfo=UTC))
         return True
 
 
@@ -287,7 +311,10 @@ class CometWifiLocalIP(CometWifiSensorBase):
     def _handle_update(self, payload: str) -> bool:
         if len(payload) < 10:
             return False
-        ip_bytes = [int(payload[i : i + 2], 16) for i in range(2, 10, 2)]
+        try:
+            ip_bytes = [int(payload[i : i + 2], 16) for i in range(2, 10, 2)]
+        except ValueError:
+            return False
         self._native_value = ".".join(str(b) for b in ip_bytes)
         return True
 
@@ -317,7 +344,11 @@ class CometWifiFirmwareName(CometWifiSensorBase):
         return self._native_value
 
     def _handle_update(self, payload: str) -> bool:
-        self._native_value = bytes.fromhex(payload).decode("ascii").strip()
+        try:
+            decoded = bytes.fromhex(payload).decode("ascii").strip()
+        except (ValueError, UnicodeDecodeError):
+            return False
+        self._native_value = decoded[:64]
         return True
 
 
@@ -346,7 +377,14 @@ class CometWifiWifiMac(CometWifiSensorBase):
         return self._native_value
 
     def _handle_update(self, payload: str) -> bool:
-        self._native_value = payload.upper()
+        cleaned = payload.replace(":", "").replace("-", "").replace(" ", "")
+        try:
+            raw = bytes.fromhex(cleaned)
+        except ValueError:
+            raw = None
+        if raw is None or len(raw) != 6:
+            _LOGGER.debug("Unexpected Wi-Fi MAC payload (kept verbatim): %s", payload)
+        self._native_value = payload.upper()[:32]
         return True
 
 
@@ -375,7 +413,11 @@ class CometWifiAPSecurity(CometWifiSensorBase):
         return self._native_value
 
     def _handle_update(self, payload: str) -> bool:
-        self._native_value = bytes.fromhex(payload).decode("ascii").strip()
+        try:
+            decoded = bytes.fromhex(payload).decode("ascii").strip()
+        except (ValueError, UnicodeDecodeError):
+            return False
+        self._native_value = decoded[:64]
         return True
 
 

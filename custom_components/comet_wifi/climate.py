@@ -1,7 +1,6 @@
 """Support for Eurotronic Comet Wi-Fi Climate entity."""
 
-from contextlib import suppress
-from datetime import UTC, datetime, timedelta
+import importlib
 import logging
 from typing import Any
 
@@ -21,15 +20,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DAYS_OF_WEEK,
-    DEFAULT_HOLIDAY_DAYS,
-    DEFAULT_HOLIDAY_TEMP,
     DEFAULT_TARGET_TEMP,
     DOMAIN,
     MAX_TEMP,
     MIN_TEMP,
     NAMESPACE_SET,
     NAMESPACE_VALUE,
-    PAYLOAD_CLEAR_HOLIDAY,
     PAYLOAD_PRESET_CALIBRATION,
     PAYLOAD_PRESET_NORMAL,
     PAYLOAD_PRESET_WINDOW_OPEN,
@@ -41,7 +37,6 @@ from .const import (
     SLOTS_PER_DAY,
     SUB_SLOT_MINUTES,
     SUB_SLOT_SHIFT,
-    SYNC_MASK_A7,
     SYNC_TEMP_MODE,
     TARGET_TEMP_STEP,
     TEMP_BYTE_SUB_SLOT_MASK,
@@ -60,12 +55,39 @@ from .helpers import (
     async_dispatcher_signal,
     async_publish_safe,
     decode_holiday_payload,
-    encode_holiday_payload,
     get_device_info,
     make_topic,
 )
+from .holiday import (
+    async_activate_holiday,
+    async_clear_holiday,
+    resolve_holiday_from_states,
+)
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _decode_with_codecs(
+    suffix: str, payload: str
+) -> list[dict[str, str | float | int]] | None:
+    """Decode a schedule via codecs.decode_schedule when importable.
+
+    Use a lazy import so a missing or unloadable codecs module never
+    prevents this platform from loading; return None to signal that the
+    hardened inline decoder should be used instead.
+    """
+    try:
+        module = importlib.import_module(".codecs", __package__)
+    except (ImportError, SyntaxError):
+        return None
+    decode = getattr(module, "decode_schedule", None)
+    if not callable(decode):
+        return None
+    try:
+        result = decode(suffix, payload)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return result if isinstance(result, list) else None
 
 
 async def async_setup_entry(
@@ -122,6 +144,7 @@ class CometWifiClimate(ClimateEntity):
             day: [] for day in DAYS_OF_WEEK
         }
         self._holiday_entity_id: str | None = None
+        self._has_seen_telemetry = False
 
         self._attr_unique_id = f"{mac}_climate"
         self._attr_device_info = get_device_info(mac, name)
@@ -165,6 +188,19 @@ class CometWifiClimate(ClimateEntity):
         return self._preset_mode
 
     @property
+    def available(self) -> bool:
+        """Return True once target or current temperature telemetry arrived.
+
+        Telemetry-driven and anon-broker compatible: no per-entity timers,
+        only the device tracker runs a periodic check.
+        """
+        return (
+            self._has_seen_telemetry
+            or self._target_temp is not None
+            or self._current_temp is not None
+        )
+
+    @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return entity extra state attributes."""
         attrs: dict[str, Any] = {}
@@ -196,6 +232,7 @@ class CometWifiClimate(ClimateEntity):
                 self._target_temp = temp
                 if temp > MIN_TEMP:
                     self._last_active_target_temp = temp
+                self._has_seen_telemetry = True
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid target temp payload: %s", payload_str)
@@ -204,6 +241,7 @@ class CometWifiClimate(ClimateEntity):
         def async_current_temp_received(payload_str: str) -> None:
             try:
                 self._current_temp = int(payload_str, 16) / 2.0
+                self._has_seen_telemetry = True
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid current temp payload: %s", payload_str)
@@ -282,13 +320,28 @@ class CometWifiClimate(ClimateEntity):
             )
 
     def _decode_schedule(self, suffix: str, payload: str) -> None:
-        """Decode daily heating schedules from raw hex payload."""
+        """Decode daily heating schedules from raw hex payload.
+
+        Delegate to codecs.decode_schedule when that module is importable;
+        otherwise fall back to the hardened inline decoder.
+        """
         day_index = SCHEDULE_TOPICS.index(suffix)
         day_name = DAYS_OF_WEEK[day_index]
-        hex_data = payload
+        decoded = _decode_with_codecs(suffix, payload)
+        if decoded is not None:
+            self._schedules[day_name] = decoded
+            return
+        self._decode_schedule_inline(day_index, day_name, payload)
+
+    def _decode_schedule_inline(
+        self, day_index: int, day_name: str, payload: str
+    ) -> None:
+        """Decode a daily schedule inline with strict range validation."""
+        # Cap input length: a full day holds at most 9 setpoints (36 chars).
+        hex_data = payload[:40]
 
         # Split into 2-byte chunk pairs (4 hex characters each)
-        setpoints: list[dict[str, str | float]] = []
+        setpoints: list[dict[str, str | float | int]] = []
         for i in range(0, len(hex_data), 4):
             chunk = hex_data[i : i + 4]
             if len(chunk) < 4:
@@ -296,37 +349,55 @@ class CometWifiClimate(ClimateEntity):
             try:
                 time_byte = int(chunk[0:2], 16)
                 temp_byte = int(chunk[2:4], 16)
-
-                # Decode Time Byte: slot index encodes day + base 40-min slot.
-                day_offset = day_index * SLOTS_PER_DAY
-                interval = time_byte - day_offset
-                base_minutes = interval * SLOT_DURATION_MINUTES
-
-                # Decode Temperature: bits 7:6 carry the 10-min sub-slot offset;
-                # bits 5:0 carry the raw temperature value (celsius * 2).
-                sub_slot = (temp_byte & TEMP_BYTE_SUB_SLOT_MASK) >> SUB_SLOT_SHIFT
-                total_minutes = base_minutes + sub_slot * SUB_SLOT_MINUTES
-                hours = total_minutes // 60
-                mins = total_minutes % 60
-                time_str = f"{hours:02d}:{mins:02d}"
-
-                temp_val = temp_byte & TEMP_BYTE_VALUE_MASK
-                temp = temp_val / 2.0
-
-                setpoints.append(
-                    {
-                        "time": time_str,
-                        "temperature": temp,
-                        "total_minutes": total_minutes,
-                    }
-                )
             except ValueError:
                 _LOGGER.error("Failed to parse schedule chunk: %s", chunk)
+                continue
+
+            # Decode Time Byte: slot index encodes day + base 40-min slot.
+            day_offset = day_index * SLOTS_PER_DAY
+            interval = time_byte - day_offset
+            if not 0 <= interval < SLOTS_PER_DAY:
+                _LOGGER.warning(
+                    "Schedule chunk out of range for %s: %s", day_name, chunk
+                )
+                continue
+            base_minutes = interval * SLOT_DURATION_MINUTES
+
+            # Decode Temperature: bits 7:6 carry the 10-min sub-slot offset;
+            # bits 5:0 carry the raw temperature value (celsius * 2).
+            sub_slot = (temp_byte & TEMP_BYTE_SUB_SLOT_MASK) >> SUB_SLOT_SHIFT
+            total_minutes = base_minutes + sub_slot * SUB_SLOT_MINUTES
+            hours = total_minutes // 60
+            mins = total_minutes % 60
+            if not (0 <= hours <= 23 and 0 <= mins <= 59):
+                _LOGGER.warning(
+                    "Schedule chunk time out of range for %s: %s", day_name, chunk
+                )
+                continue
+            time_str = f"{hours:02d}:{mins:02d}"
+
+            temp_val = temp_byte & TEMP_BYTE_VALUE_MASK
+            temp = temp_val / 2.0
+            if not 0.0 <= temp <= 32.0:
+                _LOGGER.warning(
+                    "Schedule chunk temperature out of range for %s: %s",
+                    day_name,
+                    chunk,
+                )
+                continue
+
+            setpoints.append(
+                {
+                    "time": time_str,
+                    "temperature": temp,
+                    "total_minutes": total_minutes,
+                }
+            )
 
         # Sort by total minutes to ensure correct ordering regardless of encoding order
         self._schedules[day_name] = sorted(
             setpoints,
-            key=lambda s: s["total_minutes"],
+            key=lambda s: int(s["total_minutes"]),
         )
 
     async def async_set_temperature(self, **kwargs: str | float | bool) -> None:
@@ -349,7 +420,7 @@ class CometWifiClimate(ClimateEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TARGET_TEMP
         )
-        _LOGGER.info("Setting target temperature on %s: %s", topic, payload)
+        _LOGGER.debug("Setting target temperature on %s: %s", topic, payload)
         await async_publish_safe(
             self.hass,
             topic,
@@ -386,53 +457,26 @@ class CometWifiClimate(ClimateEntity):
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         """Set new preset mode."""
         if preset_mode == PRESET_AWAY:
-            now = datetime.now(UTC).date()
-            start_date = now
-            end_date = now + timedelta(days=DEFAULT_HOLIDAY_DAYS)
-            target_temp = DEFAULT_HOLIDAY_TEMP
-
-            if self.hass:
-                registry = er.async_get(self.hass)
-                start_eid = registry.async_get_entity_id("date", DOMAIN, f"{self._mac}_holiday_start_date")
-                end_eid = registry.async_get_entity_id("date", DOMAIN, f"{self._mac}_holiday_end_date")
-                temp_eid = registry.async_get_entity_id("number", DOMAIN, f"{self._mac}_holiday_temperature")
-
-                if start_eid and (state := self.hass.states.get(start_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
-                    with suppress(ValueError, TypeError):
-                        start_date = datetime.strptime(state.state, "%Y-%m-%d").date()
-
-                if end_eid and (state := self.hass.states.get(end_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
-                    with suppress(ValueError, TypeError):
-                        end_date = datetime.strptime(state.state, "%Y-%m-%d").date()
-
-                if temp_eid and (state := self.hass.states.get(temp_eid)) and isinstance(state.state, str) and state.state not in ("unknown", "unavailable"):
-                    with suppress(ValueError, TypeError):
-                        target_temp = float(state.state)
-
-            hex_payload = encode_holiday_payload(start_date, end_date, target_temp)
-            topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
-            _LOGGER.info("Activating holiday preset on %s: #%s", topic, hex_payload)
-            await async_publish_safe(
-                self.hass, topic, f"#{hex_payload}", qos=1, logger=_LOGGER, description="set_holiday_preset command"
+            start_date, end_date, target_temp = resolve_holiday_from_states(
+                self.hass, self._mac
             )
-
-            sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-            await async_publish_safe(
-                self.hass, sync_topic, f"#{SYNC_MASK_A7:08X}", qos=1, logger=_LOGGER, description="set_holiday_preset sync"
+            _LOGGER.debug(
+                "Activating holiday preset for %s/%s", self._mqtt_username, self._mac
+            )
+            await async_activate_holiday(
+                self.hass,
+                self._mqtt_username,
+                self._mac,
+                start_date,
+                end_date,
+                target_temp,
             )
             self._preset_mode = PRESET_AWAY
             self.async_write_ha_state()
             return
 
         if self._preset_mode == PRESET_AWAY:
-            topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_HOLIDAY_CONFIG)
-            await async_publish_safe(
-                self.hass, topic, PAYLOAD_CLEAR_HOLIDAY, qos=1, logger=_LOGGER, description="clear_holiday_preset command"
-            )
-            sync_topic = make_topic(self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC)
-            await async_publish_safe(
-                self.hass, sync_topic, f"#{SYNC_MASK_A7:08X}", qos=1, logger=_LOGGER, description="clear_holiday_preset sync"
-            )
+            await async_clear_holiday(self.hass, self._mqtt_username, self._mac)
 
         if preset_mode == PRESET_NORMAL:
             payload = PAYLOAD_PRESET_NORMAL
@@ -447,7 +491,7 @@ class CometWifiClimate(ClimateEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_OPERATING_MODE
         )
-        _LOGGER.info("Setting operating mode preset on %s: %s", topic, payload)
+        _LOGGER.debug("Setting operating mode preset on %s: %s", topic, payload)
         await async_publish_safe(
             self.hass,
             topic,
