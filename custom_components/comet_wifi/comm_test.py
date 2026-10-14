@@ -89,7 +89,9 @@ async def _do_comm_test_reflect(
         ).discard(key)
 
 
-async def _do_comm_test_refresh(hass: HomeAssistant, mqtt_username: str, mac: str) -> None:
+async def _do_comm_test_refresh(
+    hass: HomeAssistant, mqtt_username: str, mac: str
+) -> None:
     """Send debounced SYNC_ALL after boot, cancellable on unload.
 
     Args:

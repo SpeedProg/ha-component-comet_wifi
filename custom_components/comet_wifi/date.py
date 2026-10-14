@@ -84,7 +84,9 @@ class CometWifiHolidayStartDate(DateEntity):
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
-                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
+                async_dispatcher_signal(
+                    self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE
+                ),
                 async_telemetry_received,
             )
         )
@@ -145,7 +147,9 @@ class CometWifiHolidayEndDate(DateEntity):
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
-                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
+                async_dispatcher_signal(
+                    self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE
+                ),
                 async_telemetry_received,
             )
         )

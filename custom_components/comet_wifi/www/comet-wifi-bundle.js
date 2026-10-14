@@ -5,14 +5,50 @@
 
 /* card:start: comet-wifi-card.js */
 /* XSS hardening: escape helpers for innerHTML/value interpolation. */
-function escapeHtml(s){return String(s??"").replace(/[&<>"'`=\/]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;","=":"&#61;","/":"&#47;"}[c]));}
-function escapeAttr(s){return String(s??"").replace(/[&<>"'`=\/]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;","=":"&#61;","/":"&#47;"}[c]));}
+/* eslint-disable no-useless-escape -- `\/` is required to avoid terminating the regex literal */
+function escapeHtml(s) {
+  return String(s ?? "").replace(
+    /[&<>"'`=\/]/g,
+    (c) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+        "`": "&#96;",
+        "=": "&#61;",
+        "/": "&#47;",
+      })[c],
+  );
+}
+function escapeAttr(s) {
+  return String(s ?? "").replace(
+    /[&<>"'`=\/]/g,
+    (c) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+        "`": "&#96;",
+        "=": "&#61;",
+        "/": "&#47;",
+      })[c],
+  );
+}
+/* eslint-enable no-useless-escape */
 /* Validate schedule values before interpolating into value="...". */
-function sanitizeTime(v){return typeof v==="string"&&/^\d{2}:\d{2}$/.test(v)?v:"00:00";}
-function sanitizeTemp(v){var n=parseFloat(v);return Number.isFinite(n)?Math.min(28.5,Math.max(7.5,n)):20.0;}
+function sanitizeTime(v) {
+  return typeof v === "string" && /^\d{2}:\d{2}$/.test(v) ? v : "00:00";
+}
+function sanitizeTemp(v) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? Math.min(28.5, Math.max(7.5, n)) : 20.0;
+}
 
 if (!customElements.get("comet-wifi-card-editor")) {
-
   const EDITOR_SCHEMA = [
     {
       name: "entity",
@@ -38,7 +74,9 @@ if (!customElements.get("comet-wifi-card-editor")) {
     }
 
     render() {
-      if (!this._config || !this._hass) return;
+      if (!this._config || !this._hass) {
+        return;
+      }
       this.innerHTML = "";
 
       this._form = document.createElement("ha-form");
@@ -60,7 +98,8 @@ if (!customElements.get("comet-wifi-card-editor")) {
       this.appendChild(this._form);
 
       this._validationMsg = document.createElement("div");
-      this._validationMsg.style.cssText = "color: var(--error-color, #db4437); font-size: 12px; margin-top: 8px;";
+      this._validationMsg.style.cssText =
+        "color: var(--error-color, #db4437); font-size: 12px; margin-top: 8px;";
       this.appendChild(this._validationMsg);
 
       this._validate(this._config);
@@ -80,7 +119,6 @@ if (!customElements.get("comet-wifi-card-editor")) {
 }
 
 if (!customElements.get("comet-wifi-card")) {
-
   const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
   const MAX_SETPOINTS = 9;
 
@@ -106,7 +144,7 @@ if (!customElements.get("comet-wifi-card")) {
 
     _extractSchedules(stateObj) {
       const schedules = {};
-      DAYS.forEach(day => {
+      DAYS.forEach((day) => {
         const raw = stateObj.attributes[`schedule_${day}`];
         schedules[day] = raw ? JSON.parse(JSON.stringify(raw)) : [];
       });
@@ -126,14 +164,18 @@ if (!customElements.get("comet-wifi-card")) {
       if (!this._dirty) {
         this._dirty = true;
         const el = this.querySelector("#dirty-indicator");
-        if (el) el.style.display = "inline";
+        if (el) {
+          el.style.display = "inline";
+        }
       }
     }
 
     _clearDirty() {
       this._dirty = false;
       const el = this.querySelector("#dirty-indicator");
-      if (el) el.style.display = "none";
+      if (el) {
+        el.style.display = "none";
+      }
     }
 
     _dayLabel(day) {
@@ -209,7 +251,7 @@ if (!customElements.get("comet-wifi-card")) {
           </div>
 
           <div class="tabs">
-            ${DAYS.map(d => `<button class="tab ${d === this._selectedDay ? "active" : ""}" data-day="${escapeAttr(d)}">${escapeHtml(this._dayLabel(d))}</button>`).join("")}
+            ${DAYS.map((d) => `<button class="tab ${d === this._selectedDay ? "active" : ""}" data-day="${escapeAttr(d)}">${escapeHtml(this._dayLabel(d))}</button>`).join("")}
           </div>
 
           <div class="section-label">Setpoints for ${escapeHtml(this._dayLabel(this._selectedDay))} (max ${MAX_SETPOINTS})</div>
@@ -219,12 +261,14 @@ if (!customElements.get("comet-wifi-card")) {
           <div class="section-label" style="margin-top: 16px;">Apply to days</div>
           <div class="apply-row" id="apply-row">
             <span class="apply-label">Save to:</span>
-            ${DAYS.map(d => `
+            ${DAYS.map(
+              (d) => `
               <label class="day-pill ${this._applyDays.has(d) ? "active" : ""} ${d === this._selectedDay ? "current" : ""}" data-day="${escapeAttr(d)}">
                 <input type="checkbox" data-day="${escapeAttr(d)}" ${this._applyDays.has(d) ? "checked" : ""} ${d === this._selectedDay ? "disabled" : ""}>
                 ${escapeHtml(this._dayLabel(d))}
               </label>
-            `).join("")}
+            `,
+            ).join("")}
           </div>
 
           <div class="footer">
@@ -251,10 +295,11 @@ if (!customElements.get("comet-wifi-card")) {
         return;
       }
 
-      container.innerHTML = setpoints.map((sp, i) => {
-        const safeTime = escapeAttr(sanitizeTime(sp.time));
-        const safeTemp = escapeAttr(String(sanitizeTemp(sp.temperature)));
-        return `
+      container.innerHTML = setpoints
+        .map((sp, i) => {
+          const safeTime = escapeAttr(sanitizeTime(sp.time));
+          const safeTemp = escapeAttr(String(sanitizeTemp(sp.temperature)));
+          return `
         <div class="setpoint-row">
           <div class="field-group">
             <span class="field-label">Time</span>
@@ -266,23 +311,25 @@ if (!customElements.get("comet-wifi-card")) {
           </div>
           <button class="btn btn-danger btn-sm btn-delete" data-index="${i}" title="Delete">×</button>
         </div>
-      `;}).join("");
+      `;
+        })
+        .join("");
 
-      container.querySelectorAll(".time-input").forEach(inp => {
+      container.querySelectorAll(".time-input").forEach((inp) => {
         inp.addEventListener("change", (e) => {
           const idx = parseInt(e.target.dataset.index);
           this._schedules[day][idx].time = e.target.value;
           this._setDirty();
         });
       });
-      container.querySelectorAll(".temp-input").forEach(inp => {
+      container.querySelectorAll(".temp-input").forEach((inp) => {
         inp.addEventListener("change", (e) => {
           const idx = parseInt(e.target.dataset.index);
           this._schedules[day][idx].temperature = parseFloat(e.target.value);
           this._setDirty();
         });
       });
-      container.querySelectorAll(".btn-delete").forEach(btn => {
+      container.querySelectorAll(".btn-delete").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           const idx = parseInt(e.target.dataset.index);
           this._schedules[day].splice(idx, 1);
@@ -294,42 +341,54 @@ if (!customElements.get("comet-wifi-card")) {
 
     _updateSaveButton() {
       const saveBtn = this.querySelector("#btn-save");
-      if (!saveBtn) return;
+      if (!saveBtn) {
+        return;
+      }
       const count = this._applyDays.size;
       saveBtn.textContent = count === 1 ? "Save" : `Save to ${count} days`;
     }
 
     _updatePills() {
-      this.querySelectorAll("#apply-row .day-pill").forEach(pill => {
+      this.querySelectorAll("#apply-row .day-pill").forEach((pill) => {
         const day = pill.dataset.day;
         const checked = this._applyDays.has(day);
         pill.classList.toggle("active", checked);
         const cb = pill.querySelector("input[type=checkbox]");
-        if (cb) cb.checked = checked;
+        if (cb) {
+          cb.checked = checked;
+        }
       });
       this._updateSaveButton();
     }
 
     _renderApplyRow() {
       const row = this.querySelector("#apply-row");
-      if (!row) return;
-      row.querySelectorAll(".day-pill").forEach(pill => {
+      if (!row) {
+        return;
+      }
+      row.querySelectorAll(".day-pill").forEach((pill) => {
         const day = pill.dataset.day;
         const checked = this._applyDays.has(day);
         pill.classList.toggle("active", checked);
         const cb = pill.querySelector("input[type=checkbox]");
-        if (cb) cb.checked = checked;
+        if (cb) {
+          cb.checked = checked;
+        }
       });
       this._updateSaveButton();
     }
 
     _bindEvents() {
-      this.querySelectorAll(".tab").forEach(tab => {
+      this.querySelectorAll(".tab").forEach((tab) => {
         tab.addEventListener("click", (e) => {
           const day = e.currentTarget.dataset.day;
-          if (day === this._selectedDay) return;
-          if (this._dirty && !confirm("Discard unsaved changes?")) return;
-          this.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+          if (day === this._selectedDay) {
+            return;
+          }
+          if (this._dirty && !confirm("Discard unsaved changes?")) {
+            return;
+          }
+          this.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
           e.currentTarget.classList.add("active");
           this._selectedDay = day;
           this._applyDays = new Set([day]);
@@ -339,10 +398,12 @@ if (!customElements.get("comet-wifi-card")) {
         });
       });
 
-      this.querySelectorAll("#apply-row input[type=checkbox]").forEach(cb => {
+      this.querySelectorAll("#apply-row input[type=checkbox]").forEach((cb) => {
         cb.addEventListener("change", (e) => {
           const day = e.target.dataset.day;
-          if (day === this._selectedDay) return;
+          if (day === this._selectedDay) {
+            return;
+          }
           if (e.target.checked) {
             this._applyDays.add(day);
           } else {
@@ -354,7 +415,9 @@ if (!customElements.get("comet-wifi-card")) {
 
       this.querySelector("#btn-add-setpoint").addEventListener("click", () => {
         const day = this._selectedDay;
-        if ((this._schedules[day] || []).length >= MAX_SETPOINTS) return;
+        if ((this._schedules[day] || []).length >= MAX_SETPOINTS) {
+          return;
+        }
         this._schedules[day].push({ time: "12:00", temperature: 20.0 });
         this._setDirty();
         this._renderSetpoints();
@@ -364,7 +427,9 @@ if (!customElements.get("comet-wifi-card")) {
 
       this.querySelector("#btn-reset").addEventListener("click", () => {
         const stateObj = this._hass?.states[this.config.entity];
-        if (!stateObj) return;
+        if (!stateObj) {
+          return;
+        }
         this._schedules = this._extractSchedules(stateObj);
         this._clearDirty();
         this._renderSetpoints();
@@ -379,7 +444,7 @@ if (!customElements.get("comet-wifi-card")) {
         return;
       }
 
-      const setpoints = this._schedules[this._selectedDay].map(s => ({
+      const setpoints = this._schedules[this._selectedDay].map((s) => ({
         time: s.time.length === 5 ? `${s.time}:00` : s.time,
         temperature: parseFloat(s.temperature),
       }));
@@ -402,7 +467,11 @@ if (!customElements.get("comet-wifi-card")) {
           setpoints: setpoints,
         });
         this._clearDirty();
-        this._showStatus(`Saved to ${days.length === 1 ? this._dayLabel(days[0]) : days.length + " days"}!`, false, true);
+        this._showStatus(
+          `Saved to ${days.length === 1 ? this._dayLabel(days[0]) : days.length + " days"}!`,
+          false,
+          true,
+        );
         this._applyDays = new Set([this._selectedDay]);
         this._updatePills();
       } catch (err) {
@@ -415,14 +484,22 @@ if (!customElements.get("comet-wifi-card")) {
 
     _showStatus(message, isError = false, isSuccess = false) {
       const el = this.querySelector("#status-text");
-      if (!el) return;
+      if (!el) {
+        return;
+      }
       el.textContent = message;
       el.className = "status-message";
-      if (isError) el.classList.add("status-error");
-      if (isSuccess) el.classList.add("status-success");
+      if (isError) {
+        el.classList.add("status-error");
+      }
+      if (isSuccess) {
+        el.classList.add("status-success");
+      }
       el.style.display = "inline";
       if (isSuccess || isError) {
-        setTimeout(() => { el.style.display = "none"; }, 4000);
+        setTimeout(() => {
+          el.style.display = "none";
+        }, 4000);
       }
     }
 
@@ -450,7 +527,7 @@ if (!customElements.get("comet-wifi-card")) {
 
   window.customCards = window.customCards || [];
   try {
-    if (!window.customCards.some(c => c.type === "comet-wifi-card")) {
+    if (!window.customCards.some((c) => c.type === "comet-wifi-card")) {
       window.customCards.push({
         type: "comet-wifi-card",
         name: "Comet Wi-Fi Schedule Card",
@@ -466,14 +543,34 @@ if (!customElements.get("comet-wifi-card")) {
 
 /* card:start: comet-wifi-holiday-card.js */
 /* XSS hardening: escape helpers for innerHTML interpolation. */
-function escapeHtml(s){return String(s??"").replace(/[&<>"'`=\/]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;","=":"&#61;","/":"&#47;"}[c]));}
-function escapeAttr(s){return String(s??"").replace(/[&<>"'`=\/]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;","=":"&#61;","/":"&#47;"}[c]));}
+/* eslint-disable no-useless-escape -- `\/` is required to avoid terminating the regex literal */
+function escapeHtml(s) {
+  return String(s ?? "").replace(
+    /[&<>"'`=\/]/g,
+    (c) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+        "`": "&#96;",
+        "=": "&#61;",
+        "/": "&#47;",
+      })[c],
+  );
+}
+/* eslint-enable no-useless-escape */
 /* Validate holiday attrs before innerHTML: dates YYYY-MM-DD (+optional time), temp numeric. */
-function sanitizeHolidayDate(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}/.test(v)?v:"N/A";}
-function sanitizeHolidayTemp(v){var n=parseFloat(v);return Number.isFinite(n)?n:null;}
+function sanitizeHolidayDate(v) {
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v : "N/A";
+}
+function sanitizeHolidayTemp(v) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : null;
+}
 
 if (!customElements.get("comet-wifi-holiday-card-editor")) {
-
   const EDITOR_SCHEMA = [
     {
       name: "climate_entity",
@@ -497,7 +594,9 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
     }
 
     render() {
-      if (!this._config || !this._hass) return;
+      if (!this._config || !this._hass) {
+        return;
+      }
       this.innerHTML = "";
 
       this._form = document.createElement("ha-form");
@@ -519,7 +618,8 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       this.appendChild(this._form);
 
       this._validationMsg = document.createElement("div");
-      this._validationMsg.style.cssText = "color: var(--error-color, #db4437); font-size: 12px; margin-top: 8px;";
+      this._validationMsg.style.cssText =
+        "color: var(--error-color, #db4437); font-size: 12px; margin-top: 8px;";
       this.appendChild(this._validationMsg);
 
       this._validate(this._config);
@@ -531,7 +631,9 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
         return;
       }
       const missing = [];
-      if (!config.climate_entity) missing.push("climate entity");
+      if (!config.climate_entity) {
+        missing.push("climate entity");
+      }
       if (missing.length > 0) {
         this._validationMsg.textContent = "Required: " + missing.join(", ") + ".";
         this._validationMsg.style.display = "block";
@@ -545,7 +647,6 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
 }
 
 if (!customElements.get("comet-wifi-holiday-card")) {
-
   class CometWifiHolidayCard extends HTMLElement {
     static getConfigElement() {
       return document.createElement("comet-wifi-holiday-card-editor");
@@ -762,14 +863,14 @@ if (!customElements.get("comet-wifi-holiday-card")) {
 
     _bindEvents() {
       this.querySelector("#btn-set-holiday").addEventListener("click", () => this._setHoliday());
-      this.querySelector("#btn-clear-holiday").addEventListener("click", () => this._clearHoliday());
+      this.querySelector("#btn-clear-holiday").addEventListener("click", () =>
+        this._clearHoliday(),
+      );
 
       this.querySelector("#temp-slider").addEventListener("input", (e) => {
         this._temperature = parseFloat(e.target.value);
         this.querySelector("#temp-value").textContent = `${this._temperature.toFixed(1)} °C`;
       });
-
-
     }
 
     _updateState(holidayState) {
@@ -810,8 +911,12 @@ if (!customElements.get("comet-wifi-holiday-card")) {
       statusText.innerText = message;
       statusText.className = "status-message";
 
-      if (isError) statusText.classList.add("status-error");
-      if (isSuccess) statusText.classList.add("status-success");
+      if (isError) {
+        statusText.classList.add("status-error");
+      }
+      if (isSuccess) {
+        statusText.classList.add("status-success");
+      }
 
       statusText.style.display = "inline";
       if (isSuccess || isError) {
@@ -822,7 +927,9 @@ if (!customElements.get("comet-wifi-holiday-card")) {
     }
 
     async _setHoliday() {
-      if (this._saving) return;
+      if (this._saving) {
+        return;
+      }
       this._saving = true;
       this._setButtonsDisabled(true);
 
@@ -864,12 +971,18 @@ if (!customElements.get("comet-wifi-holiday-card")) {
     _setButtonsDisabled(disabled) {
       const setBtn = this.querySelector("#btn-set-holiday");
       const clearBtn = this.querySelector("#btn-clear-holiday");
-      if (setBtn) setBtn.disabled = disabled;
-      if (clearBtn) clearBtn.disabled = disabled;
+      if (setBtn) {
+        setBtn.disabled = disabled;
+      }
+      if (clearBtn) {
+        clearBtn.disabled = disabled;
+      }
     }
 
     async _clearHoliday() {
-      if (this._saving) return;
+      if (this._saving) {
+        return;
+      }
       this._saving = true;
       this._setButtonsDisabled(true);
 
@@ -913,7 +1026,7 @@ if (!customElements.get("comet-wifi-holiday-card")) {
 
   window.customCards = window.customCards || [];
   try {
-    if (!window.customCards.some(c => c.type === "comet-wifi-holiday-card")) {
+    if (!window.customCards.some((c) => c.type === "comet-wifi-holiday-card")) {
       window.customCards.push({
         type: "comet-wifi-holiday-card",
         name: "Comet Wi-Fi Holiday Mode",

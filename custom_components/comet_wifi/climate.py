@@ -78,14 +78,14 @@ def _decode_with_codecs(
     """
     try:
         module = importlib.import_module(".codecs", __package__)
-    except (ImportError, SyntaxError):
+    except ImportError, SyntaxError:
         return None
     decode = getattr(module, "decode_schedule", None)
     if not callable(decode):
         return None
     try:
         result = decode(suffix, payload)
-    except (AttributeError, TypeError, ValueError):
+    except AttributeError, TypeError, ValueError:
         return None
     return result if isinstance(result, list) else None
 
@@ -220,7 +220,6 @@ class CometWifiClimate(ClimateEntity):
             attrs["holiday_entity"] = self._holiday_entity_id
         return attrs
 
-
     async def async_added_to_hass(self) -> None:
         """Connect to dispatcher signals for telemetry updates."""
 
@@ -284,7 +283,9 @@ class CometWifiClimate(ClimateEntity):
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
-                async_dispatcher_signal(self._mac, TOPIC_OPERATING_MODE, NAMESPACE_VALUE),
+                async_dispatcher_signal(
+                    self._mac, TOPIC_OPERATING_MODE, NAMESPACE_VALUE
+                ),
                 async_operating_mode_received,
             )
         )
@@ -300,12 +301,15 @@ class CometWifiClimate(ClimateEntity):
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
-                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
+                async_dispatcher_signal(
+                    self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE
+                ),
                 async_holiday_config_received,
             )
         )
 
         for suffix in SCHEDULE_TOPICS:
+
             @callback
             def async_schedule_received(payload_str: str, s: str = suffix) -> None:
                 self._decode_schedule(s, payload_str)
@@ -512,4 +516,3 @@ class CometWifiClimate(ClimateEntity):
             logger=_LOGGER,
             description="preset_mode sync",
         )
-

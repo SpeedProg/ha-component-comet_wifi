@@ -89,12 +89,13 @@ def _patch_entry_username(hass: HomeAssistant, mac: str, mqtt_username: str) -> 
     """
     try:
         entries = hass.config_entries.async_entries(DOMAIN)
-    except (AttributeError, KeyError):
+    except AttributeError, KeyError:
         return
     for entry in entries:
-        if entry.data.get("mac_address") == mac and entry.data.get(
-            "mqtt_username"
-        ) != mqtt_username:
+        if (
+            entry.data.get("mac_address") == mac
+            and entry.data.get("mqtt_username") != mqtt_username
+        ):
             _LOGGER.warning(
                 "Device with MAC ending %s re-provisioned; updating stored "
                 "MQTT username (reload required)",

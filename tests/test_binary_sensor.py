@@ -29,7 +29,9 @@ async def test_holiday_sensor() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.binary_sensor.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "comet_wifi.binary_sensor.async_dispatcher_connect", side_effect=mock_connect
+    ):
         await sensor.async_added_to_hass()
 
     assert listen_callback is not None

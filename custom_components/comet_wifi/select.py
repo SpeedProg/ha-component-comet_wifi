@@ -158,9 +158,7 @@ class CometWifiWindowSensitivity(SelectEntity):
             topic = make_topic(
                 self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG
             )
-            _LOGGER.debug(
-                "Setting window open sensitivity on %s: %s", topic, payload
-            )
+            _LOGGER.debug("Setting window open sensitivity on %s: %s", topic, payload)
             await async_publish_safe(
                 self.hass,
                 topic,

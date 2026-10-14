@@ -55,7 +55,10 @@ async def test_climate_dispatcher_listeners_connected() -> None:
         async_dispatcher_signal(mac, TOPIC_TARGET_TEMP, NAMESPACE_VALUE),
         async_dispatcher_signal(mac, TOPIC_CURRENT_TEMP, NAMESPACE_VALUE),
         async_dispatcher_signal(mac, TOPIC_OPERATING_MODE, NAMESPACE_VALUE),
-        *[async_dispatcher_signal(mac, suffix, NAMESPACE_VALUE) for suffix in SCHEDULE_TOPICS],
+        *[
+            async_dispatcher_signal(mac, suffix, NAMESPACE_VALUE)
+            for suffix in SCHEDULE_TOPICS
+        ],
     ]
     for sig in expected_signals:
         assert sig in connected_signals, f"Expected signal {sig} not connected"
@@ -224,7 +227,6 @@ async def test_schedule_decoding_weekends() -> None:
                 mac, SCHEDULE_TOPICS[5], NAMESPACE_VALUE
             )
             assert saturday_signal in callbacks
-
 
             with patch.object(climate, "async_write_ha_state"):
                 callbacks[saturday_signal]("BA15CA69D51ED7B9")

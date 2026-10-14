@@ -57,7 +57,9 @@ async def test_holiday_date_telemetry_decoding() -> None:
 
     callbacks: dict[str, list[MagicMock]] = {}
 
-    def mock_connect(hass_obj: MagicMock, signal: str, target_func: MagicMock) -> MagicMock:
+    def mock_connect(
+        hass_obj: MagicMock, signal: str, target_func: MagicMock
+    ) -> MagicMock:
         callbacks.setdefault(signal, []).append(target_func)
         return MagicMock()
 

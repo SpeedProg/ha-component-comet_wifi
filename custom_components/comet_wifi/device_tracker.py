@@ -132,8 +132,6 @@ class CometWifiDeviceTracker(TrackerEntity):
         else:
             self._update_last_seen()
 
-
-
     @callback
     def _update_last_seen(self) -> None:
         """Update last seen timestamp and set state to online.

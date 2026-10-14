@@ -23,7 +23,9 @@ _HASS_KEY_MAC_OFFSETS = "mac_offsets"
 _HASS_KEY_TIME_SYNC_UNSUB = "_time_sync_unsub"
 
 
-def merge_offsets(hass: HomeAssistant, new_offsets: dict[str, float]) -> dict[str, float]:
+def merge_offsets(
+    hass: HomeAssistant, new_offsets: dict[str, float]
+) -> dict[str, float]:
     """Merge per-MAC UTC offsets instead of last-writer-wins overwrite.
 
     Args:
@@ -49,13 +51,17 @@ def get_offsets(hass: HomeAssistant) -> dict[str, float]:
     Returns:
         Mapping of broadcast MAC to UTC offset hours.
     """
-    data: Any = hass.data.get(DOMAIN, {}).get(_HASS_KEY_MAC_OFFSETS, DEFAULT_MAC_OFFSETS)
+    data: Any = hass.data.get(DOMAIN, {}).get(
+        _HASS_KEY_MAC_OFFSETS, DEFAULT_MAC_OFFSETS
+    )
     if isinstance(data, dict):
         return dict(data)
     return dict(DEFAULT_MAC_OFFSETS)
 
 
-async def async_send_time_sync(hass: HomeAssistant, now: datetime | None = None) -> None:
+async def async_send_time_sync(
+    hass: HomeAssistant, now: datetime | None = None
+) -> None:
     """Broadcast current time to all four Sub-ID topics concurrently.
 
     Args:
@@ -70,7 +76,7 @@ async def async_send_time_sync(hass: HomeAssistant, now: datetime | None = None)
         offset = mac_offsets.get(mac, 0.0)
         try:
             offset_f = float(offset)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             offset_f = 0.0
         current_time = dt_util.utcnow() + timedelta(hours=offset_f)
         payload = f"#{current_time.strftime('%y.%m.%d-%H:%M')}"
@@ -103,6 +109,7 @@ def register_time_sync(hass: HomeAssistant) -> None:
         hass: Home Assistant instance.
     """
     store = hass.data.setdefault(DOMAIN, {})
+
     # Expose closure for testability — tests invoke this with no args.
     async def _cb(now: datetime | None = None) -> None:
         await async_send_time_sync(hass, now)

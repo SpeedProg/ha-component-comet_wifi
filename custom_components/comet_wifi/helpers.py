@@ -166,7 +166,6 @@ def async_dispatcher_signal(
     return f"comet_wifi_telemetry_{mac}_{namespace}_{suffix}"
 
 
-
 def async_dispatcher_device_signal(mac: str) -> str:
     """Generate dispatcher signal for general device telemetry (pings).
 

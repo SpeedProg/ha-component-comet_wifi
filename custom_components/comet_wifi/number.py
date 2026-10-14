@@ -295,9 +295,7 @@ class CometWifiWindowDuration(NumberEntity):
                 .get(WINDOW_CONFIG_KEY, {})
                 .get(self._mac, {})
             )
-            sensitivity_byte = shared_config.get(
-                "sensitivity_byte", SENSITIVITY_MIDDLE
-            )
+            sensitivity_byte = shared_config.get("sensitivity_byte", SENSITIVITY_MIDDLE)
             payload = f"#{sensitivity_byte}{dur_byte}"
 
             topic = make_topic(
@@ -388,7 +386,9 @@ class CometWifiHolidayTemperature(NumberEntity):
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
-                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
+                async_dispatcher_signal(
+                    self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE
+                ),
                 async_telemetry_received,
             )
         )
@@ -397,4 +397,3 @@ class CometWifiHolidayTemperature(NumberEntity):
         """Update native temperature value."""
         self._native_value = value
         self.async_write_ha_state()
-

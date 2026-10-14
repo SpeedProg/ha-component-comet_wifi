@@ -133,7 +133,7 @@ async def _read_manifest_version() -> str:
         data = json.loads(text)
         version = data.get("version")
         return str(version) if isinstance(version, str) else "1.0.0"
-    except (ValueError, TypeError, AttributeError):
+    except ValueError, TypeError, AttributeError:
         return "1.0.0"
 
 

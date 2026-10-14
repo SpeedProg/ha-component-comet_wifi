@@ -99,7 +99,7 @@ async def async_get_config_entry_diagnostics(
 
     try:
         registry = er.async_get(hass)
-    except (AttributeError, KeyError, TypeError):
+    except AttributeError, KeyError, TypeError:
         registry = None
 
     platform_counts: dict[str, int] = {}
@@ -115,7 +115,7 @@ async def async_get_config_entry_diagnostics(
             tracker_entity_id = registry.async_get_entity_id(
                 "device_tracker", DOMAIN, f"{mac}_tracker"
             )
-        except (AttributeError, LookupError, TypeError, ValueError):
+        except AttributeError, LookupError, TypeError, ValueError:
             _LOGGER.debug("Entity registry unavailable; skipping platform counts.")
             platform_counts = {}
             tracker_entity_id = None

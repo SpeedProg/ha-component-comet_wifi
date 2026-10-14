@@ -195,4 +195,3 @@ async def test_switch_subscribes_to_v_namespace_signal() -> None:
     assert args[0] == hass
     assert args[1] == async_dispatcher_signal(mac, TOPIC_SETTINGS_MASK, NAMESPACE_VALUE)
     assert callable(args[2])
-

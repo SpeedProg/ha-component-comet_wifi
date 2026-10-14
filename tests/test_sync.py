@@ -81,7 +81,6 @@ async def test_climate_preset_mode_sync() -> None:
     with patch(
         "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
     ) as mock_publish:
-
         # Happy Path: Set preset mode to Window Open
         await climate.async_set_preset_mode("Window Open")
 
@@ -490,7 +489,9 @@ async def test_set_schedule_sync() -> None:
 
 
 @pytest.mark.asyncio
-async def test_async_setup_entry_subscribes_and_dispatches_namespaced_telemetry() -> None:
+async def test_async_setup_entry_subscribes_and_dispatches_namespaced_telemetry() -> (
+    None
+):
     """Test that async_setup_entry subscribes to MQTT wildcard and routes V and S namespaces."""
     hass = MagicMock()
     hass.data = {"frontend_extra_module_url": set()}
@@ -533,7 +534,6 @@ async def test_async_setup_entry_subscribes_and_dispatches_namespaced_telemetry(
         # 1. Verify subscription and async_on_unload registration
         assert captured_callback is not None
         entry.async_on_unload.assert_any_call(mock_unsub)
-
 
         # 2. Simulate V/A1 telemetry message
         msg_v = ReceiveMessage(

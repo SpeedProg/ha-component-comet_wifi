@@ -346,7 +346,7 @@ class CometWifiFirmwareName(CometWifiSensorBase):
     def _handle_update(self, payload: str) -> bool:
         try:
             decoded = bytes.fromhex(payload).decode("ascii").strip()
-        except (ValueError, UnicodeDecodeError):
+        except ValueError, UnicodeDecodeError:
             return False
         self._native_value = decoded[:64]
         return True
@@ -415,7 +415,7 @@ class CometWifiAPSecurity(CometWifiSensorBase):
     def _handle_update(self, payload: str) -> bool:
         try:
             decoded = bytes.fromhex(payload).decode("ascii").strip()
-        except (ValueError, UnicodeDecodeError):
+        except ValueError, UnicodeDecodeError:
             return False
         self._native_value = decoded[:64]
         return True

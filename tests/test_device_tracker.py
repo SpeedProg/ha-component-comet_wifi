@@ -197,7 +197,10 @@ async def test_device_tracker_subscribes_to_event() -> None:
     )
 
     with (
-        patch("comet_wifi.device_tracker.async_track_time_interval", return_value=lambda: None),
+        patch(
+            "comet_wifi.device_tracker.async_track_time_interval",
+            return_value=lambda: None,
+        ),
         patch("comet_wifi.device_tracker.async_dispatcher_connect") as mock_connect,
     ):
         await tracker.async_added_to_hass()

@@ -69,7 +69,9 @@ async def test_holiday_temperature_entity() -> None:
 
     callbacks: dict[str, MagicMock] = {}
 
-    def mock_connect(hass_obj: MagicMock, signal: str, target_func: MagicMock) -> MagicMock:
+    def mock_connect(
+        hass_obj: MagicMock, signal: str, target_func: MagicMock
+    ) -> MagicMock:
         callbacks[signal] = target_func
         return MagicMock()
 
@@ -86,7 +88,9 @@ async def test_holiday_temperature_entity() -> None:
 
             # 2. Cleared telemetry
             callbacks[signal](PAYLOAD_CLEAR_HOLIDAY.lstrip("#"))
-            assert num.native_value == 15.0  # Retains default/previous value for configuration UI
+            assert (
+                num.native_value == 15.0
+            )  # Retains default/previous value for configuration UI
 
 
 @pytest.mark.asyncio
@@ -96,9 +100,7 @@ async def test_holiday_switch_telemetry_and_toggle() -> None:
     entry = MagicMock()
     mac = "001122334455"
 
-    switch = CometWifiHolidaySwitch(
-        hass, entry, "test_device", mac, "Test Thermostat"
-    )
+    switch = CometWifiHolidaySwitch(hass, entry, "test_device", mac, "Test Thermostat")
     switch.entity_id = "switch.test_holiday"
 
     assert switch.translation_key == "holiday"
@@ -107,7 +109,9 @@ async def test_holiday_switch_telemetry_and_toggle() -> None:
 
     callbacks: dict[str, MagicMock] = {}
 
-    def mock_connect(hass_obj: MagicMock, signal: str, target_func: MagicMock) -> MagicMock:
+    def mock_connect(
+        hass_obj: MagicMock, signal: str, target_func: MagicMock
+    ) -> MagicMock:
         callbacks[signal] = target_func
         return MagicMock()
 
@@ -123,7 +127,9 @@ async def test_holiday_switch_telemetry_and_toggle() -> None:
             assert switch.is_on is False
 
     with (
-        patch("comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock) as mock_pub,
+        patch(
+            "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        ) as mock_pub,
         patch.object(switch, "async_write_ha_state"),
     ):
         await switch.async_turn_off()
@@ -165,7 +171,9 @@ async def test_climate_preset_away_integration() -> None:
 
     callbacks: dict[str, MagicMock] = {}
 
-    def mock_connect(hass_obj: MagicMock, signal: str, target_func: MagicMock) -> MagicMock:
+    def mock_connect(
+        hass_obj: MagicMock, signal: str, target_func: MagicMock
+    ) -> MagicMock:
         callbacks[signal] = target_func
         return MagicMock()
 
@@ -185,7 +193,9 @@ async def test_climate_preset_away_integration() -> None:
             assert climate.preset_mode == PRESET_NORMAL
 
     with (
-        patch("comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock) as mock_pub,
+        patch(
+            "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        ) as mock_pub,
         patch.object(climate, "async_write_ha_state"),
     ):
         # 3. Set preset_mode to PRESET_AWAY

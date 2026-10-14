@@ -191,7 +191,9 @@ class CometWifiSwitch(SwitchEntity):
                 is_set = bool(val & self._bitmask)
                 self._is_on = not is_set if self._invert else is_set
                 self._has_seen_telemetry = True
-                _LOGGER.debug("%s state updated: %s", self._attr_translation_key, self._is_on)
+                _LOGGER.debug(
+                    "%s state updated: %s", self._attr_translation_key, self._is_on
+                )
                 self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error("Invalid settings mask payload: %s", payload)
@@ -253,7 +255,9 @@ class CometWifiSwitch(SwitchEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
         )
-        _LOGGER.debug("Turning OFF %s: %s", self._attr_translation_key, self._off_payload)
+        _LOGGER.debug(
+            "Turning OFF %s: %s", self._attr_translation_key, self._off_payload
+        )
         success = await async_publish_safe(
             self.hass,
             topic,
@@ -340,7 +344,9 @@ class CometWifiHolidaySwitch(SwitchEntity):
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
-                async_dispatcher_signal(self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE),
+                async_dispatcher_signal(
+                    self._mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE
+                ),
                 async_telemetry_received,
             )
         )
@@ -374,4 +380,3 @@ class CometWifiHolidaySwitch(SwitchEntity):
 
         self._is_on = False
         self.async_write_ha_state()
-

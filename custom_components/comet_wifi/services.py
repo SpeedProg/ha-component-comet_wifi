@@ -126,7 +126,7 @@ def _resolve_device(hass: HomeAssistant, entity_id: str) -> tuple[str, str]:
     """
     try:
         from . import _async_get_device_info as patchable  # noqa: PLC0415
-    except (ImportError, AttributeError):
+    except ImportError, AttributeError:
         return _async_get_device_info(hass, entity_id)
     if patchable is _async_get_device_info:
         return _async_get_device_info(hass, entity_id)
@@ -169,7 +169,9 @@ def _validate_raw_payload(payload: str) -> str:
     """
     cleaned = payload.strip()
     if any(c in cleaned for c in ("/", "+", "*", " ", "\n", "\r", "\t")):
-        raise vol.Invalid(f"Invalid payload {payload!r}: must be hex with optional '#'.")
+        raise vol.Invalid(
+            f"Invalid payload {payload!r}: must be hex with optional '#'."
+        )
     if not _PAYLOAD_RE.match(cleaned):
         raise vol.Invalid(f"Invalid payload {payload!r}: must be 0-64 hex chars.")
     if not cleaned.startswith("#"):
@@ -206,7 +208,9 @@ async def handle_set_schedule(hass: HomeAssistant, call: ServiceCall) -> None:
         day_index = DAYS_OF_WEEK.index(day_name)
         hex_payload = encode_day_schedule(day_name, setpoints)
 
-        topic = make_topic(mqtt_username, mac, NAMESPACE_SET, SCHEDULE_TOPICS[day_index])
+        topic = make_topic(
+            mqtt_username, mac, NAMESPACE_SET, SCHEDULE_TOPICS[day_index]
+        )
         _LOGGER.debug("Publishing schedule for day %s", day_name)
         await async_publish_safe(
             hass,
