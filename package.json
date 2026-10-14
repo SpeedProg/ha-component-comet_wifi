@@ -1,0 +1,10 @@
+{
+  "name": "comet-wifi-lovelace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lovelace cards bundle for Eurotronic Comet Wi-Fi integration",
+  "scripts": {
+    "build": "node build.mjs",
+    "lint:js": "echo \"lint:js placeholder — no JS linter configured (ruff covers Python only)\" && node --check custom_components/comet_wifi/www/comet-wifi-card.js && node --check custom_components/comet_wifi/www/comet-wifi-holiday-card.js"
+  }
+}

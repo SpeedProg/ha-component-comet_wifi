@@ -1,3 +1,10 @@
+/* XSS hardening: escape helpers for innerHTML interpolation. */
+function escapeHtml(s){return String(s??"").replace(/[&<>"'`=\/]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;","=":"&#61;","/":"&#47;"}[c]));}
+function escapeAttr(s){return String(s??"").replace(/[&<>"'`=\/]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;","=":"&#61;","/":"&#47;"}[c]));}
+/* Validate holiday attrs before innerHTML: dates YYYY-MM-DD (+optional time), temp numeric. */
+function sanitizeHolidayDate(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}/.test(v)?v:"N/A";}
+function sanitizeHolidayTemp(v){var n=parseFloat(v);return Number.isFinite(n)?n:null;}
+
 if (!customElements.get("comet-wifi-holiday-card-editor")) {
 
   const EDITOR_SCHEMA = [
@@ -97,13 +104,13 @@ if (!customElements.get("comet-wifi-holiday-card")) {
       const holidayEntity = this.config.holiday_entity || holidayAttr;
 
       if (!climateEntity || !holidayEntity) {
-        this.innerHTML = `<ha-card style="padding: 16px; color: var(--secondary-text-color, #727272);">Configure this card in the visual editor — select a climate entity and a holiday binary sensor.</ha-card>`;
+        this.innerHTML = `<ha-card style="padding: 16px; color: var(--secondary-text-color, #727272);">Configure this card in the visual editor — select a climate entity (${escapeHtml(climateEntity)}) and a holiday binary sensor (${escapeHtml(holidayEntity)}).</ha-card>`;
         return;
       }
 
       const holidayState = hass.states[holidayEntity];
       if (!holidayState) {
-        this.innerHTML = `<ha-card style="color: var(--error-color, #db4437); padding: 16px;">Holiday entity <b>${holidayEntity}</b> not found</ha-card>`;
+        this.innerHTML = `<ha-card style="color: var(--error-color, #db4437); padding: 16px;">Holiday entity <b>${escapeHtml(holidayEntity)}</b> not found (climate: ${escapeHtml(climateEntity)})</ha-card>`;
         return;
       }
 
@@ -308,18 +315,22 @@ if (!customElements.get("comet-wifi-holiday-card")) {
 
       if (isActive && holidayState.attributes) {
         const attrs = holidayState.attributes;
+        const safeStart = escapeHtml(sanitizeHolidayDate(attrs.start_date));
+        const safeEnd = escapeHtml(sanitizeHolidayDate(attrs.end_date));
+        const _t = sanitizeHolidayTemp(attrs.target_temperature);
+        const safeTemp = _t !== null ? escapeHtml(_t.toFixed(1) + " °C") : "N/A";
         infoDiv.innerHTML = `
           <div class="info-row">
             <span class="info-label">Start Date</span>
-            <span class="info-value">${attrs.start_date || "N/A"}</span>
+            <span class="info-value">${safeStart}</span>
           </div>
           <div class="info-row">
             <span class="info-label">End Date</span>
-            <span class="info-value">${attrs.end_date || "N/A"}</span>
+            <span class="info-value">${safeEnd}</span>
           </div>
           <div class="info-row">
             <span class="info-label">Target Temperature</span>
-            <span class="info-value">${attrs.target_temperature ? attrs.target_temperature + " °C" : "N/A"}</span>
+            <span class="info-value">${safeTemp}</span>
           </div>
         `;
       } else {
@@ -426,37 +437,12 @@ if (!customElements.get("comet-wifi-holiday-card")) {
 
   customElements.define("comet-wifi-holiday-card", CometWifiHolidayCard);
 
-  // HA uses a scoped CustomElementRegistry for the card picker.
-  // The scoped registry captures a reference before our script runs,
-  // so patching window.customElements.get doesn't affect it.
-  // Instead, patch the prototype so ALL registry instances (including
-  // captured ones) see our element.
-  (function patchRegistry(CTOR) {
-    const TAG = "comet-wifi-holiday-card";
-    const proto = customElements?.constructor?.prototype;
-    if (proto && proto !== Object.prototype && typeof proto.get === "function") {
-      const _protoGet = proto.get.bind(proto);
-      proto.get = function(name) {
-        return _protoGet(name) || (name === TAG ? CTOR : null);
-      };
-    } else if (typeof customElements.get === "function") {
-      const _get = customElements.get.bind(customElements);
-      customElements.get = function(name) {
-        return _get(name) || (name === TAG ? CTOR : null);
-      };
-    }
-    // Safety net: upgrade elements created without proper registration
-    if (typeof document.createElement === "function") {
-      const _createElement = document.createElement.bind(document);
-      document.createElement = function(name, opts) {
-        const el = _createElement(name, opts);
-        if (name === TAG && !(el instanceof CTOR)) {
-          Object.setPrototypeOf(el, CTOR.prototype);
-        }
-        return el;
-      };
-    }
-  })(CometWifiHolidayCard);
+  // NOTE: HA uses a scoped CustomElementRegistry for the card picker, so the
+  // tag name must stay unique ("comet-wifi-holiday-card"). The guarded
+  // `if (!customElements.get(TAG)) customElements.define(...)` above is
+  // sufficient — no prototype hacking or document.createElement
+  // monkey-patching (removed: prototype-pollution / XSS risk).
+  // _showStatus uses innerText (safe) — kept.
 
   window.customCards = window.customCards || [];
   try {

@@ -1,3 +1,10 @@
+/* XSS hardening: escape helpers for innerHTML/value interpolation. */
+function escapeHtml(s){return String(s??"").replace(/[&<>"'`=\/]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;","=":"&#61;","/":"&#47;"}[c]));}
+function escapeAttr(s){return String(s??"").replace(/[&<>"'`=\/]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","`":"&#96;","=":"&#61;","/":"&#47;"}[c]));}
+/* Validate schedule values before interpolating into value="...". */
+function sanitizeTime(v){return typeof v==="string"&&/^\d{2}:\d{2}$/.test(v)?v:"00:00";}
+function sanitizeTemp(v){var n=parseFloat(v);return Number.isFinite(n)?Math.min(28.5,Math.max(7.5,n)):20.0;}
+
 if (!customElements.get("comet-wifi-card-editor")) {
 
   const EDITOR_SCHEMA = [
@@ -133,7 +140,7 @@ if (!customElements.get("comet-wifi-card")) {
       const stateObj = hass.states[entityId];
 
       if (!stateObj) {
-        this.innerHTML = `<ha-card style="color: var(--error-color, #db4437); padding: 16px;">Entity <b>${entityId}</b> not found</ha-card>`;
+        this.innerHTML = `<ha-card style="color: var(--error-color, #db4437); padding: 16px;">Entity <b>${escapeHtml(entityId)}</b> not found</ha-card>`;
         return;
       }
 
@@ -191,15 +198,15 @@ if (!customElements.get("comet-wifi-card")) {
         </style>
         <div class="comet-card">
           <div class="header">
-            <span>${cardTitle}</span>
+            <span>${escapeHtml(cardTitle)}</span>
             <span class="dirty-badge" id="dirty-indicator">● Unsaved</span>
           </div>
 
           <div class="tabs">
-            ${DAYS.map(d => `<button class="tab ${d === this._selectedDay ? "active" : ""}" data-day="${d}">${this._dayLabel(d)}</button>`).join("")}
+            ${DAYS.map(d => `<button class="tab ${d === this._selectedDay ? "active" : ""}" data-day="${escapeAttr(d)}">${escapeHtml(this._dayLabel(d))}</button>`).join("")}
           </div>
 
-          <div class="section-label">Setpoints for ${this._dayLabel(this._selectedDay)} (max ${MAX_SETPOINTS})</div>
+          <div class="section-label">Setpoints for ${escapeHtml(this._dayLabel(this._selectedDay))} (max ${MAX_SETPOINTS})</div>
           <div class="setpoint-list" id="setpoints-container"></div>
           <button class="btn btn-add" id="btn-add-setpoint" ${(this._schedules[this._selectedDay] || []).length >= MAX_SETPOINTS ? "disabled" : ""}>+ Add Setpoint</button>
 
@@ -207,9 +214,9 @@ if (!customElements.get("comet-wifi-card")) {
           <div class="apply-row" id="apply-row">
             <span class="apply-label">Save to:</span>
             ${DAYS.map(d => `
-              <label class="day-pill ${this._applyDays.has(d) ? "active" : ""} ${d === this._selectedDay ? "current" : ""}" data-day="${d}">
-                <input type="checkbox" data-day="${d}" ${this._applyDays.has(d) ? "checked" : ""} ${d === this._selectedDay ? "disabled" : ""}>
-                ${this._dayLabel(d)}
+              <label class="day-pill ${this._applyDays.has(d) ? "active" : ""} ${d === this._selectedDay ? "current" : ""}" data-day="${escapeAttr(d)}">
+                <input type="checkbox" data-day="${escapeAttr(d)}" ${this._applyDays.has(d) ? "checked" : ""} ${d === this._selectedDay ? "disabled" : ""}>
+                ${escapeHtml(this._dayLabel(d))}
               </label>
             `).join("")}
           </div>
@@ -217,7 +224,7 @@ if (!customElements.get("comet-wifi-card")) {
           <div class="footer">
             <span class="status-message" id="status-text"></span>
             <button class="btn btn-outline" id="btn-reset">↺ Reset</button>
-            <button class="btn btn-primary" id="btn-save">${saveLabel}</button>
+            <button class="btn btn-primary" id="btn-save">${escapeHtml(saveLabel)}</button>
           </div>
         </div>
       `;
@@ -234,23 +241,26 @@ if (!customElements.get("comet-wifi-card")) {
       addBtn.disabled = setpoints.length >= MAX_SETPOINTS;
 
       if (setpoints.length === 0) {
-        container.innerHTML = `<div class="empty-state">No setpoints for ${this._dayLabel(day)}. Add one below.</div>`;
+        container.innerHTML = `<div class="empty-state">No setpoints for ${escapeHtml(this._dayLabel(day))}. Add one below.</div>`;
         return;
       }
 
-      container.innerHTML = setpoints.map((sp, i) => `
+      container.innerHTML = setpoints.map((sp, i) => {
+        const safeTime = escapeAttr(sanitizeTime(sp.time));
+        const safeTemp = escapeAttr(String(sanitizeTemp(sp.temperature)));
+        return `
         <div class="setpoint-row">
           <div class="field-group">
             <span class="field-label">Time</span>
-            <input type="time" class="setpoint-input time-input" data-index="${i}" value="${sp.time}">
+            <input type="time" class="setpoint-input time-input" data-index="${i}" value="${safeTime}">
           </div>
           <div class="field-group">
             <span class="field-label">°C</span>
-            <input type="number" class="setpoint-input temp-input" data-index="${i}" min="7.5" max="28.5" step="0.5" value="${sp.temperature}">
+            <input type="number" class="setpoint-input temp-input" data-index="${i}" min="7.5" max="28.5" step="0.5" value="${safeTemp}">
           </div>
           <button class="btn btn-danger btn-sm btn-delete" data-index="${i}" title="Delete">×</button>
         </div>
-      `).join("");
+      `;}).join("");
 
       container.querySelectorAll(".time-input").forEach(inp => {
         inp.addEventListener("change", (e) => {
@@ -426,34 +436,11 @@ if (!customElements.get("comet-wifi-card")) {
 
   customElements.define("comet-wifi-card", CometWifiCard);
 
-  // HA uses a scoped CustomElementRegistry for the card picker.
-  // Patch the prototype so ALL registry instances (including
-  // captured references) see our element.
-  (function patchRegistry(CTOR) {
-    const TAG = "comet-wifi-card";
-    const proto = customElements?.constructor?.prototype;
-    if (proto && proto !== Object.prototype && typeof proto.get === "function") {
-      const _protoGet = proto.get.bind(proto);
-      proto.get = function(name) {
-        return _protoGet(name) || (name === TAG ? CTOR : null);
-      };
-    } else if (typeof customElements.get === "function") {
-      const _get = customElements.get.bind(customElements);
-      customElements.get = function(name) {
-        return _get(name) || (name === TAG ? CTOR : null);
-      };
-    }
-    if (typeof document.createElement === "function") {
-      const _createElement = document.createElement.bind(document);
-      document.createElement = function(name, opts) {
-        const el = _createElement(name, opts);
-        if (name === TAG && !(el instanceof CTOR)) {
-          Object.setPrototypeOf(el, CTOR.prototype);
-        }
-        return el;
-      };
-    }
-  })(CometWifiCard);
+  // NOTE: HA uses a scoped CustomElementRegistry for the card picker, so the
+  // tag name must stay unique ("comet-wifi-card"). The guarded
+  // `if (!customElements.get(TAG)) customElements.define(...)` above is
+  // sufficient — no prototype hacking or document.createElement
+  // monkey-patching (removed: prototype-pollution / XSS risk).
 
   window.customCards = window.customCards || [];
   try {
