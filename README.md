@@ -55,13 +55,49 @@ The integration identifies devices by MAC address, not by the MQTT username in t
 3. Go to **Settings > Devices & Services > Add Integration** and search for **Comet Wi-Fi**.
 4. Follow the setup flow (automatic discovery or manual entry of MQTT Username and MAC address).
 
+## Lovelace Custom Cards
+
+The integration automatically bundles and serves custom dashboard cards:
+- **`comet-wifi-card`**: A 7-day schedule programming card allowing you to configure up to 8 heating setpoints per day for each thermostat with visual timeline slots.
+- **`comet-wifi-holiday-card`**: A dedicated holiday mode scheduling card allowing you to pick start date, end date, and setback temperature.
+
+Both cards are automatically registered in Home Assistant's frontend upon setup. You can add them to your Lovelace dashboard using custom card configuration:
+
+```yaml
+type: custom:comet-wifi-card
+entity: climate.comet_wifi_00_11_22_33_44_55
+name: Living Room Schedule
+```
+
+```yaml
+type: custom:comet-wifi-holiday-card
+entity: climate.comet_wifi_00_11_22_33_44_55
+name: Vacation Setback
+```
+
+## Configuration Options
+
+You can configure UTC time offsets for each broadcast MAC via **Settings > Devices & Services > Comet Wi-Fi > Configure**:
+- `000000000000`, `000000000001`, `000000000002`, `000000000004`: Specify hours offset from UTC (e.g. `+1.0` or `+2.0` depending on Daylight Saving Time) to ensure the device's LCD clock matches your exact local time.
+
+## Troubleshooting
+
+- **Device not discovered:**
+  - Verify that DNS redirection for `mqtt.eurotronic.io` points to Home Assistant.
+  - Verify your MQTT broker allows anonymous connections or that the thermostat's credentials match the broker ACLs.
+  - Check Home Assistant logs for `Discovered Eurotronic Comet WiFi`.
+- **COMM-TEST reflection / connection retry loop:**
+  - Ensure your MQTT broker supports **QoS 2**. The thermostat requires `#COMM-TEST` to be echoed back at QoS 2 upon boot.
+- **Entities show `unavailable`:**
+  - Call the `comet_wifi.force_refresh` service for the entity to query all status registers (`SYNC_ALL`).
+
 ## Developer Info & Testing
 
-Verify code quality and tests with:
+### Running Tests and Linting
 
 ```bash
-# Run unit tests
-PYTHONPATH=. .venv/bin/pytest
+# Run unit tests with coverage
+.venv/bin/pytest
 
 # Run type checker
 .venv/bin/mypy custom_components/comet_wifi
@@ -70,6 +106,33 @@ PYTHONPATH=. .venv/bin/pytest
 .venv/bin/ruff check custom_components/comet_wifi
 ```
 
+### Rebuilding Lovelace Cards Bundle
+
+If you modify `comet-wifi-card.js` or `comet-wifi-holiday-card.js`, rebuild the bundle with:
+
+```bash
+npm run build
+# or
+node build.mjs
+```
+
 ## License
 
 This project is licensed under the Apache License 2.0. See the `LICENSE` file for details.
+
+## Security & Hardening (anonymous-broker compatible)
+
+Mosquitto ACL — restrict thermostats to their own subtree (anonymous allowed, isolated):
+```conf
+listener 1883
+allow_anonymous true
+acl_file /etc/mosquitto/comet.acl
+# comet.acl:
+# pattern readwrite 02/#
+# pattern deny #
+```
+- **QoS2 required:** `#COMM-TEST` echo must use QoS 2 or devices enter a retry loop.
+- **DNS/NTP isolation:** only redirect `mqtt*.eurotronic.io` + `time.windows.com` (UDP/123) to LAN; no full internet for thermostats.
+- **XSS fixed:** `comet-wifi-card.js` / `holiday-card.js` escape `entityId`, titles, `value="..."`, holiday attrs via `escapeHtml`/`escapeAttr`; time `HH:MM`, temp 7.5–28.5 °C, dates `YYYY-MM-DD` validated; status uses `textContent`/`innerText`; no `createElement`/`customElements` monkey-patching.
+- **Log redaction:** avoid logging `mqtt_username`/MAC/payloads; redaction in Python helpers (no secrets in frontend).
+- **Backup:** `deploy.sh` (`set -euo pipefail`) auto-backs up to `comet_wifi.bak.<date>` before `rm`, runs `rsync --checksum --delete` + `ls` health check; override via `REMOTE_HOST=`/`REMOTE_USER=` or `$1 $2`.

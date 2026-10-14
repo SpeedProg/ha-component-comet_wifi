@@ -197,7 +197,7 @@ property-decorators = ["propcache.api.cached_property"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-addopts = "--strict-markers --cov=custom_components.comet_wifi"
+addopts = "--strict-markers --cov=comet_wifi"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 pythonpath = ["custom_components"]

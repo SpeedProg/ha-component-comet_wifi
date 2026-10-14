@@ -7,3 +7,5 @@ __pycache__/
 *.egg-info/
 provision_script.py
 deploy.sh
+.coverage
+coverage.xml

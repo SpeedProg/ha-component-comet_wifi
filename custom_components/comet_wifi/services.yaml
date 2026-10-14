@@ -50,7 +50,7 @@ force_refresh:
 
 send_raw_command:
   name: Send raw command
-  description: Publishes a custom command payload to a specific write topic suffix.
+  description: "Publishes a custom command payload to a specific write topic suffix. WARNING (advanced users only): suffix must be 2-char hex (A0..BF, XX); payload must be hex (e.g. 2A, #2A). Invalid values are rejected and may leave the device unresponsive until next sync."
   fields:
     entity_id:
       name: Target Entity
@@ -61,13 +61,13 @@ send_raw_command:
           domain: climate
     suffix:
       name: Topic Suffix
-      description: The topic suffix to write to (e.g. A0, A3).
+      description: "The topic suffix to write to (2-char hex, e.g. A0, A3; range A0..BF plus XX for time sync). Advanced users only."
       required: true
       selector:
         text:
     payload:
       name: Payload
-      description: The hex payload value, with or without leading # (e.g. 2A, #2A).
+      description: "The hex payload value, with or without leading # (e.g. 2A, #2A). Must be valid hex. Advanced users only."
       required: true
       selector:
         text:
