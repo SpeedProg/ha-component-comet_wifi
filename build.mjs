@@ -3,16 +3,16 @@
  * Simple bundler for comet-wifi Lovelace cards.
  * Combines comet-wifi-card.js and comet-wifi-holiday-card.js into comet-wifi-bundle.js.
  */
-import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const wwwDir = resolve(__dirname, 'custom_components/comet_wifi/www');
+const wwwDir = resolve(__dirname, "custom_components/comet_wifi/www");
 
-const schedulePath = resolve(wwwDir, 'comet-wifi-card.js');
-const holidayPath = resolve(wwwDir, 'comet-wifi-holiday-card.js');
-const bundlePath = resolve(wwwDir, 'comet-wifi-bundle.js');
+const schedulePath = resolve(wwwDir, "comet-wifi-card.js");
+const holidayPath = resolve(wwwDir, "comet-wifi-holiday-card.js");
+const bundlePath = resolve(wwwDir, "comet-wifi-bundle.js");
 
 for (const p of [schedulePath, holidayPath]) {
   if (!existsSync(p)) {
@@ -21,11 +21,11 @@ for (const p of [schedulePath, holidayPath]) {
   }
 }
 
-const scheduleCard = readFileSync(schedulePath, 'utf-8');
-const holidayCard = readFileSync(holidayPath, 'utf-8');
+const scheduleCard = readFileSync(schedulePath, "utf-8");
+const holidayCard = readFileSync(holidayPath, "utf-8");
 
 if (!scheduleCard.trim() || !holidayCard.trim()) {
-  console.error('Refusing to bundle: one of the card sources is empty.');
+  console.error("Refusing to bundle: one of the card sources is empty.");
   process.exit(1);
 }
 
@@ -43,6 +43,8 @@ ${holidayCard}
 /* card:end: comet-wifi-holiday-card.js */
 `;
 
-writeFileSync(bundlePath, bundle, 'utf-8');
+writeFileSync(bundlePath, bundle, "utf-8");
 const { size } = statSync(bundlePath);
-console.log(`Successfully generated custom_components/comet_wifi/www/comet-wifi-bundle.js (${size} bytes)`);
+console.log(
+  `Successfully generated custom_components/comet_wifi/www/comet-wifi-bundle.js (${size} bytes)`,
+);

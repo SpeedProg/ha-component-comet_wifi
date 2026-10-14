@@ -1,0 +1,16 @@
+# Generated bundle — checked for drift via `node build.mjs`, never formatted directly.
+custom_components/comet_wifi/www/comet-wifi-bundle.js
+# Caches / env
+node_modules
+.venv
+.mypy_cache
+.ruff_cache
+.pytest_cache
+__pycache__
+*.pyc
+# Lockfiles (prettier would reformat, keep as-is)
+uv.lock
+package-lock.json
+# Coverage
+.coverage
+coverage.xml

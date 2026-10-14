@@ -1,0 +1,28 @@
+# yamllint — YAML lint for Home Assistant services.yaml + GitHub workflows.
+extends: default
+
+rules:
+  line-length:
+    max: 120
+    level: warning
+  truthy:
+    # HA uses `true/false`, `on/off` as strings in places; don't enforce.
+    allowed-values: ["true", "false"]
+    check-keys: false
+  document-start:
+    present: false
+  comments:
+    min-spaces-from-content: 1
+  brackets:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+  braces:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+
+ignore: |
+  .venv/
+  .mypy_cache/
+  .ruff_cache/
+  .pytest_cache/
+  node_modules/

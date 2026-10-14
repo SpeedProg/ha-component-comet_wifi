@@ -1,0 +1,14 @@
+# Normalize line endings + mark generated files.
+* text=auto eol=lf
+*.py text diff=python
+*.js text diff=javascript
+*.mjs text diff=javascript
+*.json text
+*.yaml text
+*.yml text
+*.md text
+
+# Generated bundle — don't show in diffs by default, still committed for HACS.
+custom_components/comet_wifi/www/comet-wifi-bundle.js linguist-generated=true merge=union
+uv.lock linguist-generated=true
+package-lock.json linguist-generated=true

@@ -22,6 +22,15 @@ dependencies = [
 [tool.ruff]
 target-version = "py314"
 line-length = 88
+fix = false
+preview = false
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
+docstring-code-format = true
+docstring-code-line-length = 88
 
 [tool.ruff.lint]
 select = [
@@ -30,14 +39,18 @@ select = [
     "B",
     "BLE",
     "C",
+    "C901",
     "COM818",
     "D",
     "DTZ003",
     "DTZ004",
     "DTZ011",
     "E",
+    "EM",
+    "EXE",
     "F",
     "F541",
+    "FBT",
     "FLY",
     "FURB",
     "G",
@@ -60,22 +73,8 @@ select = [
     "RET",
     "RSE",
     "RUF",
-    "S107",
-    "S108",
-    "S301",
-    "S307",
-    "S313",
-    "S314",
-    "S315",
-    "S316",
-    "S317",
-    "S318",
-    "S319",
-    "S601",
-    "S602",
-    "S604",
-    "S608",
-    "S609",
+    "RUF100",
+    "S",
     "SIM",
     "SLF",
     "SLOT",
@@ -88,11 +87,10 @@ select = [
     "UP031",
     "UP032",
     "W",
+    "YTT",
 ]
 
 ignore = [
-    "C901",  # McCabe complexity; refactoring preferred on a case-by-case basis
-
     "ASYNC109",
     "ASYNC110",
     "ASYNC240",
@@ -105,6 +103,13 @@ ignore = [
     "D407",
     "D417",
     "E501",
+    # EM101/EM102 + TRY003 need coordinated fix (assign msg var first,
+    # then `raise ... from`). Deferred to avoid 40+ file churn; enforce later.
+    "EM101",
+    "EM102",
+    # FBT001/FBT002 would require keyword-only bool flags refactor.
+    "FBT001",
+    "FBT002",
     "PLC1901",
     "PLR0911",
     "PLR0912",
@@ -186,7 +191,9 @@ split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
 "custom_components/comet_wifi/*" = ["TID252"]
-"tests/**" = ["T201", "T20", "SLF001"]
+"tests/**" = ["T201", "T20", "SLF001", "S101"]
+"tests/test_*.py" = ["PLR2004", "PLR0913"]
+"scripts/**" = ["T201", "T20", "INP001", "S101"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 25
@@ -197,21 +204,54 @@ property-decorators = ["propcache.api.cached_property"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-addopts = "--strict-markers --cov=comet_wifi"
+# Baseline coverage is ~69%; gate at 65 to prevent regression, raise toward 80 as diagnostics/discovery/holiday gain tests.
+addopts = "--strict-markers --strict-config --cov=comet_wifi --cov-report=term-missing --cov-fail-under=65"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 pythonpath = ["custom_components"]
+
+[tool.coverage.run]
+source = ["custom_components/comet_wifi"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise AssertionError",
+    "@(abc\\.)?abstractmethod",
+]
 
 [tool.mypy]
 mypy_path = "custom_components"
 explicit_package_bases = true
 strict = true
+show_error_codes = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
+show_column_numbers = true
+pretty = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+# Tests may use untyped fixtures/mocks; keep strict but allow untyped defs.
+disallow_untyped_defs = false
+
+[tool.codespell]
+skip = ".venv/*,.mypy_cache/*,.ruff_cache/*,.pytest_cache/*,node_modules/*,*.bundle.js,uv.lock,package-lock.json,.coverage,coverage.xml,.git/*"
+check-filenames = true
+ignore-words-list = "hait,comet,lovelace,voluptuous,propcache,hass"
 
 [dependency-groups]
 dev = [
-    "mypy>=1.15",
-    "pytest>=8.0",
+    "mypy>=1.18",
+    "pytest>=8.3",
     "pytest-cov>=6.0",
     "pytest-homeassistant-custom-component>=0.13.316",
-    "ruff>=0.11",
+    "ruff>=0.14",
+    "yamllint>=1.37",
+    "codespell>=2.3",
+    "pip-audit>=2.7",
 ]

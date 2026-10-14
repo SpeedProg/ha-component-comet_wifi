@@ -9,3 +9,14 @@ provision_script.py
 deploy.sh
 .coverage
 coverage.xml
+# Node / JS
+node_modules/
+.eslintcache
+.prettiercache
+dist/
+# TypeScript / editor
+*.tsbuildinfo
+.vscode/.history/
+# OS
+.DS_Store
+Thumbs.db

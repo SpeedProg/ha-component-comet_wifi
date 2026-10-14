@@ -1,0 +1,5 @@
+{
+  "config": ".markdownlint.yaml",
+  "globs": ["**/*.md", "!node_modules/**", "!.venv/**", "!uv.lock"],
+  "ignores": ["node_modules", ".venv", ".mypy_cache", ".ruff_cache", ".pytest_cache"],
+}

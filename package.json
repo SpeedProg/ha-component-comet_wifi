@@ -3,8 +3,24 @@
   "version": "1.0.0",
   "private": true,
   "description": "Lovelace cards bundle for Eurotronic Comet Wi-Fi integration",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "node build.mjs",
-    "lint:js": "echo \"lint:js placeholder — no JS linter configured (ruff covers Python only)\" && node --check custom_components/comet_wifi/www/comet-wifi-card.js && node --check custom_components/comet_wifi/www/comet-wifi-holiday-card.js"
+    "lint": "npm run lint:js && npm run format:check",
+    "lint:js": "eslint . --max-warnings=0 && node --check custom_components/comet_wifi/www/comet-wifi-card.js && node --check custom_components/comet_wifi/www/comet-wifi-holiday-card.js && node --check build.mjs",
+    "lint:js:fix": "eslint . --fix",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
+    "markdownlint": "markdownlint-cli2 \"**/*.md\" --config .markdownlint.yaml"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "globals": "^17.4.0",
+    "markdownlint-cli2": "^0.18.1",
+    "prettier": "^3.7.4"
   }
 }

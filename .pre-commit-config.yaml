@@ -1,0 +1,62 @@
+# pre-commit — local gates mirror CI. Run `pre-commit install` + `pre-commit install --hook-type pre-push`.
+# Python hooks use isolated envs; JS hooks use the repo's node_modules via local hooks.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-xml
+      - id: debug-statements
+      - id: name-tests-test
+        args: [--pytest-test-first]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.9
+    hooks:
+      - id: ruff-check
+        args: [--output-format=concise]
+      - id: ruff-format
+        args: [--check]
+
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.4.3
+    hooks:
+      - id: codespell
+        args: [--toml=pyproject.toml]
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.7
+    hooks:
+      - id: actionlint
+
+  # Local JS hooks — require `npm ci` first, reuse repo config.
+  - repo: local
+    hooks:
+      - id: eslint
+        name: eslint
+        entry: npx eslint . --max-warnings=0
+        language: system
+        types: [file]
+        pass_filenames: false
+        always_run: true
+      - id: prettier
+        name: prettier
+        entry: npx prettier --check .
+        language: system
+        types: [file]
+        pass_filenames: false
+        always_run: true
+      - id: markdownlint
+        name: markdownlint
+        entry: npx markdownlint-cli2 "**/*.md" --config .markdownlint.yaml
+        language: system
+        types: [file]
+        pass_filenames: false
+        always_run: true

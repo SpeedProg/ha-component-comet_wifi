@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": false,
+    "noEmit": true,
+    "allowJs": true
+  },
+  "include": [
+    "custom_components/comet_wifi/www/comet-wifi-card.js",
+    "custom_components/comet_wifi/www/comet-wifi-holiday-card.js",
+    "build.mjs",
+    "eslint.config.mjs"
+  ],
+  "exclude": ["node_modules", ".venv", "custom_components/comet_wifi/www/comet-wifi-bundle.js"]
+}

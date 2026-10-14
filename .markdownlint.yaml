@@ -1,0 +1,13 @@
+# markdownlint — docs lint (README, known/unknown data, provisioning).
+default: true
+# Long MQTT topics / tables / URLs are expected; Prettier handles prose wrapping.
+MD013: false
+# First line doesn't have to be top-level heading (badges, frontmatter).
+MD041: false
+# Allow duplicate headings (e.g. repeated entity docs).
+MD024:
+  siblings_only: true
+# Allow bare URLs (docs link to device / HA docs).
+MD034: false
+# Fenced code blocks without language are OK for MQTT dumps.
+MD040: false
