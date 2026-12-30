@@ -1,42 +1,48 @@
 """Tests for the Eurotronic Comet Wi-Fi diagnostics support."""
 
+import json
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from comet_wifi.diagnostics import (
     _integration_version,
     _public_dict,
-    _redact_mac,
-    _redact_username,
     _scrub_mapping,
     _shared_section,
     async_get_config_entry_diagnostics,
 )
+from comet_wifi.helpers import redact_mac, redact_topic, redact_username
 from homeassistant.core import HomeAssistant
 import pytest
 
 
 def test_redact_username_keeps_prefix() -> None:
     """Long usernames keep the first two characters."""
-    assert _redact_username("ABCD1234") == "AB***"
+    assert redact_username("ABCD1234") == "AB***"
 
 
 def test_redact_username_short() -> None:
     """Usernames of two chars or fewer fully redact."""
-    assert _redact_username("AB") == "***"
-    assert _redact_username("A") == "***"
-    assert _redact_username("") == "***"
+    assert redact_username("AB") == "***"
+    assert redact_username("A") == "***"
+    assert redact_username("") == "***"
 
 
 def test_redact_mac_keeps_suffix() -> None:
     """MACs keep only the last four characters."""
-    assert _redact_mac("001122334455") == "********4455"
+    assert redact_mac("001122334455") == "********4455"
 
 
 def test_redact_mac_short() -> None:
     """Short MACs fully redact."""
-    assert _redact_mac("1234") == "****"
-    assert _redact_mac("") == "****"
+    assert redact_mac("1234") == "****"
+    assert redact_mac("") == "****"
+
+
+def test_redact_topic() -> None:
+    """Topics keep register info but hide credentials and identity."""
+    assert redact_topic("02/ABCD1234/001122334455/S/A0") == "02/AB***/********4455/S/A0"
+    assert redact_topic("ABCD1234/001122334455") == "***"
 
 
 def test_scrub_mapping_redacts_secrets() -> None:
@@ -204,18 +210,27 @@ async def test_diagnostics_full_happy_path() -> None:
         mock_get.return_value = registry
         result = await async_get_config_entry_diagnostics(hass, _make_entry())
 
-    assert result["device"]["mac_address"] == "001122334455"
-    assert result["device"]["mac_address_redacted"] == "********4455"
-    assert result["device"]["mqtt_username"] == "AB***"
+    assert result["device"] == {
+        "mac_address": "********4455",
+        "mqtt_username": "AB***",
+    }
+    dumped = json.dumps(result)
+    for private in (
+        "001122334455",
+        "ABCD1234",
+        "Test Thermostat",
+        "device_tracker.test",
+    ):
+        assert private not in dumped
     assert result["version"] == "1.0.0"
     assert result["options"]["mqtt_password"] == "***REDACTED***"  # noqa: S105
     assert result["options"]["offset_000000000001"] == 2.0
     assert result["offsets"] == {"000000000001": 2.0}
     assert result["window_config"] == {"mode": "auto"}
-    assert result["holiday_config"] == {"temp": 18.0}
+    assert "holiday_config" not in result
     assert result["platform_counts"] == {"sensor": 2}
     assert result["tracker"] == {
-        "entity_id": "device_tracker.test",
+        "registered": True,
         "last_seen": "2026-01-01T00:00:00+00:00",
     }
 
@@ -230,7 +245,7 @@ async def test_diagnostics_no_registry() -> None:
     ):
         result = await async_get_config_entry_diagnostics(hass, _make_entry())
     assert result["platform_counts"] == {}
-    assert result["tracker"] == {"entity_id": None, "last_seen": None}
+    assert result["tracker"] == {"registered": False, "last_seen": None}
     assert result["offsets"] == {}
 
 
@@ -249,7 +264,7 @@ async def test_diagnostics_registry_entries_fail() -> None:
         mock_get.return_value = MagicMock()
         result = await async_get_config_entry_diagnostics(hass, _make_entry())
     assert result["platform_counts"] == {}
-    assert result["tracker"]["entity_id"] is None
+    assert result["tracker"]["registered"] is False
 
 
 @pytest.mark.asyncio
@@ -302,7 +317,7 @@ async def test_diagnostics_non_string_entity_id_and_offsets() -> None:
         registry.async_get_entity_id.return_value = 123
         mock_get.return_value = registry
         result = await async_get_config_entry_diagnostics(hass, _make_entry())
-    assert result["tracker"]["entity_id"] is None
+    assert result["tracker"]["registered"] is False
     assert result["offsets"] == {}
 
 
@@ -315,4 +330,3 @@ async def test_diagnostics_broken_hass_data() -> None:
         result = await async_get_config_entry_diagnostics(hass, _make_entry())
     assert result["offsets"] == {}
     assert result["window_config"] == {}
-    assert result["holiday_config"] == {}

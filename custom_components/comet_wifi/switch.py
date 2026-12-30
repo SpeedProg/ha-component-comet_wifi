@@ -38,6 +38,7 @@ from .helpers import (
     decode_holiday_payload,
     get_device_info,
     make_topic,
+    redact_mac,
 )
 from .holiday import (
     async_activate_holiday,
@@ -356,9 +357,7 @@ class CometWifiHolidaySwitch(SwitchEntity):
         start_date, end_date, target_temp = resolve_holiday_from_states(
             self.hass, self._mac
         )
-        _LOGGER.debug(
-            "Turning ON holiday mode for %s/%s", self._mqtt_username, self._mac
-        )
+        _LOGGER.debug("Turning ON holiday mode for %s", redact_mac(self._mac))
         await async_activate_holiday(
             self.hass,
             self._mqtt_username,
@@ -373,9 +372,7 @@ class CometWifiHolidaySwitch(SwitchEntity):
 
     async def async_turn_off(self, **kwargs: object) -> None:
         """Turn off (clear) holiday mode."""
-        _LOGGER.debug(
-            "Turning OFF holiday mode for %s/%s", self._mqtt_username, self._mac
-        )
+        _LOGGER.debug("Turning OFF holiday mode for %s", redact_mac(self._mac))
         await async_clear_holiday(self.hass, self._mqtt_username, self._mac)
 
         self._is_on = False

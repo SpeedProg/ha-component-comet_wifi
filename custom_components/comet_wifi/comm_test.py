@@ -140,11 +140,11 @@ def handle_comm_test_message(
     in_prog.add(key)
     hass.async_create_background_task(
         _do_comm_test_reflect(hass, mqtt_username, mac, key),
-        name=f"{DOMAIN}_comm_test_reflect_{mqtt_username}_{mac}",
+        name=f"{DOMAIN}_comm_test_reflect_{mac[-4:]}",
     )
     hass.async_create_background_task(
         _do_comm_test_refresh(hass, mqtt_username, mac),
-        name=f"{DOMAIN}_comm_test_refresh_{mqtt_username}_{mac}",
+        name=f"{DOMAIN}_comm_test_refresh_{mac[-4:]}",
     )
 
 

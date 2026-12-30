@@ -120,6 +120,51 @@ def decode_payload(raw: bytes | bytearray | str) -> str:
     return text.removeprefix("#").strip()
 
 
+def redact_username(username: str) -> str:
+    """Redact an MQTT username, keeping only the first two characters.
+
+    Args:
+        username: The MQTT username (part of the device credentials).
+
+    Returns:
+        Redacted username that is safe to log or export.
+    """
+    if len(username) <= 2:
+        return "***"
+    return f"{username[:2]}***"
+
+
+def redact_mac(mac: str) -> str:
+    """Redact a MAC address, keeping only the last four characters.
+
+    Args:
+        mac: Device MAC address.
+
+    Returns:
+        Redacted MAC that is safe to log or export.
+    """
+    if len(mac) <= 4:
+        return "****"
+    return f"********{mac[-4:]}"
+
+
+def redact_topic(topic: str) -> str:
+    """Redact the username and MAC segments of a device topic.
+
+    Args:
+        topic: Full MQTT topic (``'02/{username}/{mac}/{namespace}/{suffix}'``).
+
+    Returns:
+        Topic that is safe to log. Unrecognised topics are fully redacted.
+    """
+    parts = topic.split("/")
+    if len(parts) != 5:
+        return "***"
+    parts[1] = redact_username(parts[1])
+    parts[2] = redact_mac(parts[2])
+    return "/".join(parts)
+
+
 def make_topic(mqtt_username: str, mac: str, namespace: str, suffix: str) -> str:
     """Build a Comet Wi-Fi MQTT topic string.
 
@@ -128,7 +173,7 @@ def make_topic(mqtt_username: str, mac: str, namespace: str, suffix: str) -> str
 
     Args:
         mqtt_username: The MQTT username (e.g. ``'12345678'``).
-        mac: The device MAC address (e.g. ``'D4FDE...'``).
+        mac: The device MAC address (e.g. ``'001122334455'``).
         namespace: Topic namespace (one of ``'S'``, ``'V'``, ``'T'``).
         suffix: The topic register suffix (e.g. ``'A0'``, ``'XX'``).
 
@@ -233,7 +278,7 @@ async def async_publish_safe(
         logger.error(
             "MQTT publish failed%s on %s: %s",
             f" ({description})" if description else "",
-            topic,
+            redact_topic(topic),
             ex,
         )
         return False

@@ -33,7 +33,7 @@ from .const import (
     VAL_MODE_KEYLOCK_ACTIVE,
     VAL_MODE_WINDOW_OPEN,
 )
-from .helpers import async_dispatcher_signal, get_device_info
+from .helpers import async_dispatcher_signal, get_device_info, redact_mac
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -95,10 +95,9 @@ class CometWifiSensorBase(SensorEntity):
                     self.async_write_ha_state()
             except ValueError:
                 _LOGGER.error(
-                    "Invalid payload for %s on %s/%s: %s",
+                    "Invalid payload for %s on %s: %s",
                     self._topic_suffix,
-                    self._mqtt_username,
-                    self._mac,
+                    redact_mac(self._mac),
                     payload,
                 )
 
@@ -221,10 +220,9 @@ class CometWifiOperatingMode(CometWifiSensorBase):
         )
         if val & ~known_bits:
             _LOGGER.warning(
-                "Unknown operating mode bits 0x%04X on %s/%s",
+                "Unknown operating mode bits 0x%04X on %s",
                 val,
-                self._mqtt_username,
-                self._mac,
+                redact_mac(self._mac),
             )
             self._attr_native_value = "unknown"
         elif val & VAL_MODE_CALIBRATION_BITS:
@@ -383,7 +381,7 @@ class CometWifiWifiMac(CometWifiSensorBase):
         except ValueError:
             raw = None
         if raw is None or len(raw) != 6:
-            _LOGGER.debug("Unexpected Wi-Fi MAC payload (kept verbatim): %s", payload)
+            _LOGGER.debug("Unexpected Wi-Fi MAC payload (length %d)", len(payload))
         self._native_value = payload.upper()[:32]
         return True
 

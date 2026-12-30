@@ -16,7 +16,13 @@ from .const import (
     TOPIC_SETTINGS_MASK,
     TOPIC_SYNC,
 )
-from .helpers import async_publish_safe, get_device_info, make_topic
+from .helpers import (
+    async_publish_safe,
+    get_device_info,
+    make_topic,
+    redact_mac,
+    redact_topic,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -102,7 +108,7 @@ class CometWifiClearScheduleButton(ButtonEntity):
         sync_topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
         )
-        _LOGGER.debug("Schedule clear sync sent to %s", sync_topic)
+        _LOGGER.debug("Schedule clear sync sent to %s", redact_topic(sync_topic))
         await async_publish_safe(
             self.hass,
             sync_topic,
@@ -167,9 +173,8 @@ class CometWifiDeprovisionButton(ButtonEntity):
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SETTINGS_MASK
         )
         _LOGGER.warning(
-            "Factory reset triggered for %s/%s — device will disconnect and reset",
-            self._mqtt_username,
-            self._mac,
+            "Factory reset triggered for %s — device will disconnect and reset",
+            redact_mac(self._mac),
         )
         await async_publish_safe(
             self.hass,
@@ -184,7 +189,7 @@ class CometWifiDeprovisionButton(ButtonEntity):
         sync_topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_SYNC
         )
-        _LOGGER.debug("Factory reset sync sent to %s", sync_topic)
+        _LOGGER.debug("Factory reset sync sent to %s", redact_topic(sync_topic))
         await async_publish_safe(
             self.hass,
             sync_topic,

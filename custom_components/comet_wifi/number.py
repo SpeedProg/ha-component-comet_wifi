@@ -39,6 +39,7 @@ from .helpers import (
     decode_holiday_payload,
     get_device_info,
     make_topic,
+    redact_topic,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -168,7 +169,9 @@ class CometWifiTempOffset(NumberEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TEMP_OFFSET
         )
-        _LOGGER.debug("Setting temperature offset on %s: %s", topic, payload)
+        _LOGGER.debug(
+            "Setting temperature offset on %s: %s", redact_topic(topic), payload
+        )
         await async_publish_safe(
             self.hass,
             topic,
@@ -301,7 +304,9 @@ class CometWifiWindowDuration(NumberEntity):
             topic = make_topic(
                 self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_WINDOW_CONFIG
             )
-            _LOGGER.debug("Setting window open duration on %s: %s", topic, payload)
+            _LOGGER.debug(
+                "Setting window open duration on %s: %s", redact_topic(topic), payload
+            )
             await async_publish_safe(
                 self.hass,
                 topic,

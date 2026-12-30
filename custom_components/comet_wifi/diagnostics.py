@@ -10,25 +10,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from .const import DOMAIN, HOLIDAY_CONFIG_KEY, WINDOW_CONFIG_KEY
+from .const import DOMAIN, WINDOW_CONFIG_KEY
+from .helpers import redact_mac, redact_username
 
 _LOGGER = logging.getLogger(__name__)
 
 _SECRET_HINTS = ("password", "passwd", "secret", "token", "api_key", "apikey")
-
-
-def _redact_username(username: str) -> str:
-    """Redact an MQTT username, keeping only the first two characters."""
-    if len(username) <= 2:
-        return "***"
-    return f"{username[:2]}***"
-
-
-def _redact_mac(mac: str) -> str:
-    """Redact a MAC address, keeping only the last four characters."""
-    if len(mac) <= 4:
-        return "****"
-    return f"********{mac[-4:]}"
 
 
 def _scrub_mapping(data: Mapping[str, Any]) -> dict[str, Any]:
@@ -90,12 +77,12 @@ async def async_get_config_entry_diagnostics(
 
     Secrets are never included in clear text: the MQTT username is
     truncated to its first two characters and secret-looking option keys
-    are redacted. The full MAC is included as the stable device identity
-    alongside a redacted variant.
+    are redacted. The MAC is truncated to its last four characters. The
+    device name, tracker entity ID and holiday dates are left out because
+    diagnostics are routinely attached to public issues.
     """
     mac = str(entry.data.get("mac_address", "unknown"))
     username = str(entry.data.get("mqtt_username", ""))
-    name = str(entry.data.get("name", ""))
 
     try:
         registry = er.async_get(hass)
@@ -139,19 +126,16 @@ async def async_get_config_entry_diagnostics(
 
     return {
         "device": {
-            "name": name,
-            "mac_address": mac,
-            "mac_address_redacted": _redact_mac(mac),
-            "mqtt_username": _redact_username(username),
+            "mac_address": redact_mac(mac),
+            "mqtt_username": redact_username(username),
         },
         "version": _integration_version(),
         "options": _scrub_mapping(entry.options),
         "offsets": shared_offsets,
         "window_config": _shared_section(hass, WINDOW_CONFIG_KEY, mac),
-        "holiday_config": _shared_section(hass, HOLIDAY_CONFIG_KEY, mac),
         "platform_counts": platform_counts,
         "tracker": {
-            "entity_id": tracker_entity_id,
+            "registered": tracker_entity_id is not None,
             "last_seen": last_seen,
         },
     }

@@ -14,7 +14,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import OFFLINE_CHECK_INTERVAL, OFFLINE_TIMEOUT, TOPIC_COMM_TEST
-from .helpers import async_dispatcher_device_signal, get_device_info
+from .helpers import async_dispatcher_device_signal, get_device_info, redact_mac
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -145,7 +145,7 @@ class CometWifiDeviceTracker(TrackerEntity):
         self._last_seen = now
         if not self._is_online:
             self._is_online = True
-            _LOGGER.info("Eurotronic Comet WiFi (%s) is ONLINE", self._mqtt_username)
+            _LOGGER.info("Eurotronic Comet WiFi (%s) is ONLINE", redact_mac(self._mac))
             self._last_write = now
             self.async_write_ha_state()
             return
@@ -164,7 +164,7 @@ class CometWifiDeviceTracker(TrackerEntity):
         if self._is_online:
             self._is_online = False
             _LOGGER.warning(
-                "Eurotronic Comet WiFi (%s) reported COMM-LOSS", self._mqtt_username
+                "Eurotronic Comet WiFi (%s) reported COMM-LOSS", redact_mac(self._mac)
             )
         self.async_write_ha_state()
 
@@ -182,7 +182,7 @@ class CometWifiDeviceTracker(TrackerEntity):
             self._is_online = False
             _LOGGER.warning(
                 "Eurotronic Comet WiFi (%s) has not broadcasted in %s hours. Marking OFFLINE.",
-                self._mqtt_username,
+                redact_mac(self._mac),
                 time_since_seen.total_seconds() / 3600,
             )
             self.async_write_ha_state()

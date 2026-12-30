@@ -57,6 +57,8 @@ from .helpers import (
     decode_holiday_payload,
     get_device_info,
     make_topic,
+    redact_mac,
+    redact_topic,
 )
 from .holiday import (
     async_activate_holiday,
@@ -424,7 +426,9 @@ class CometWifiClimate(ClimateEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_TARGET_TEMP
         )
-        _LOGGER.debug("Setting target temperature on %s: %s", topic, payload)
+        _LOGGER.debug(
+            "Setting target temperature on %s: %s", redact_topic(topic), payload
+        )
         await async_publish_safe(
             self.hass,
             topic,
@@ -464,9 +468,7 @@ class CometWifiClimate(ClimateEntity):
             start_date, end_date, target_temp = resolve_holiday_from_states(
                 self.hass, self._mac
             )
-            _LOGGER.debug(
-                "Activating holiday preset for %s/%s", self._mqtt_username, self._mac
-            )
+            _LOGGER.debug("Activating holiday preset for %s", redact_mac(self._mac))
             await async_activate_holiday(
                 self.hass,
                 self._mqtt_username,
@@ -495,7 +497,9 @@ class CometWifiClimate(ClimateEntity):
         topic = make_topic(
             self._mqtt_username, self._mac, NAMESPACE_SET, TOPIC_OPERATING_MODE
         )
-        _LOGGER.debug("Setting operating mode preset on %s: %s", topic, payload)
+        _LOGGER.debug(
+            "Setting operating mode preset on %s: %s", redact_topic(topic), payload
+        )
         await async_publish_safe(
             self.hass,
             topic,
