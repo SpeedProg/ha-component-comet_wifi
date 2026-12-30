@@ -11,6 +11,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .codecs import decode_window_config, parse_hex
 from .const import (
     DEFAULT_HOLIDAY_TEMP,
     DOMAIN,
@@ -139,7 +140,7 @@ class CometWifiTempOffset(NumberEntity):
         @callback
         def async_telemetry_received(payload: str) -> None:
             try:
-                val = int(payload, 16)
+                val = parse_hex(payload)
                 # Two's complement conversion
                 if val >= 128:
                     val -= 256
@@ -258,8 +259,7 @@ class CometWifiWindowDuration(NumberEntity):
         def async_telemetry_received(payload: str) -> None:
             if len(payload) >= 4:
                 try:
-                    sensitivity_byte = payload[0:2]
-                    duration_minutes = int(payload[2:4], 16)
+                    sensitivity_byte, duration_minutes = decode_window_config(payload)
                     self.hass.data[DOMAIN][WINDOW_CONFIG_KEY][self._mac].update(
                         {
                             "sensitivity_byte": sensitivity_byte,

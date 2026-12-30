@@ -9,6 +9,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from .codecs import parse_hex
 from .const import (
     DOMAIN,
     MAX_HOLIDAY_TEMP,
@@ -81,17 +82,17 @@ def decode_holiday_payload(hex_str: str) -> HolidayData | None:
         return None
 
     try:
-        start_hour = int(hex_str[0:2], 16)
-        start_day = int(hex_str[2:4], 16)
-        start_month = int(hex_str[4:6], 16)
-        start_year = int(hex_str[6:8], 16) + 2000
+        start_hour = parse_hex(hex_str[0:2])
+        start_day = parse_hex(hex_str[2:4])
+        start_month = parse_hex(hex_str[4:6])
+        start_year = parse_hex(hex_str[6:8]) + 2000
 
-        end_hour = int(hex_str[8:10], 16)
-        end_day = int(hex_str[10:12], 16)
-        end_month = int(hex_str[12:14], 16)
-        end_year = int(hex_str[14:16], 16) + 2000
+        end_hour = parse_hex(hex_str[8:10])
+        end_day = parse_hex(hex_str[10:12])
+        end_month = parse_hex(hex_str[12:14])
+        end_year = parse_hex(hex_str[14:16]) + 2000
 
-        temp_byte = int(hex_str[16:18], 16)
+        temp_byte = parse_hex(hex_str[16:18])
         temp = temp_byte / 2.0
 
         return HolidayData(

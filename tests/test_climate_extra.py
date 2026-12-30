@@ -6,11 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.components.climate.const import PRESET_AWAY, HVACAction, HVACMode
 import pytest
 
-from custom_components.comet_wifi.climate import (
-    CometWifiClimate,
-    _decode_with_codecs,
-    async_setup_entry,
-)
+from custom_components.comet_wifi.climate import CometWifiClimate, async_setup_entry
 from custom_components.comet_wifi.const import MIN_TEMP, PRESET_NORMAL
 
 
@@ -98,59 +94,22 @@ def test_extra_state_attributes_registry() -> None:
         assert climate.extra_state_attributes["holiday_entity"] == "binary_sensor.x"
 
 
-def test_decode_with_codecs_happy_and_passthrough() -> None:
-    """Valid decodes pass through; non-lists coerce to None."""
-    assert _decode_with_codecs("A8", "092B") == [
-        {"time": "06:00", "temperature": 21.5, "total_minutes": 360}
-    ]
-    with patch(
-        "custom_components.comet_wifi.codecs.decode_schedule", return_value="not-a-list"
-    ):
-        assert _decode_with_codecs("A8", "092B") is None
-
-
-def test_decode_with_codecs_import_failures() -> None:
-    """Unloadable codecs fall back to the inline decoder."""
-    with patch(
-        "custom_components.comet_wifi.climate.importlib.import_module",
-        side_effect=ImportError("gone"),
-    ):
-        assert _decode_with_codecs("A8", "092B") is None
-    with patch(
-        "custom_components.comet_wifi.climate.importlib.import_module",
-        side_effect=SyntaxError("broken"),
-    ):
-        assert _decode_with_codecs("A8", "092B") is None
-
-
-def test_decode_with_codecs_missing_or_raising() -> None:
-    """Missing or raising decoders fall back to inline."""
-    with patch(
-        "custom_components.comet_wifi.climate.importlib.import_module",
-        return_value=MagicMock(spec=[]),
-    ):
-        assert _decode_with_codecs("A8", "092B") is None
-    with patch(
-        "custom_components.comet_wifi.codecs.decode_schedule", return_value=None
-    ):
-        assert _decode_with_codecs("A8", "092B") is None
-    with patch(
-        "custom_components.comet_wifi.codecs.decode_schedule",
-        side_effect=ValueError("bad"),
-    ):
-        assert _decode_with_codecs("A8", "092B") is None
-
-
-def test_decode_schedule_inline_fallback() -> None:
-    """Fallback decodes valid chunks and skips bad ones."""
+def test_decode_schedule_skips_bad_chunks() -> None:
+    """Valid setpoints are kept when others are unusable."""
     climate = _climate()
-    with patch(
-        "custom_components.comet_wifi.climate._decode_with_codecs", return_value=None
-    ):
-        climate._decode_schedule("A8", "092BZZZZ2E2B09")
+    climate._decode_schedule("A8", "092BZZZZ2E2B09")
     assert climate._schedules["monday"] == [
         {"time": "06:00", "temperature": 21.5, "total_minutes": 360}
     ]
+
+
+def test_decode_schedule_keeps_previous_when_malformed() -> None:
+    """A truncated payload does not replace the known schedule."""
+    climate = _climate()
+    climate._decode_schedule("A8", "092B")
+    before = climate._schedules["monday"]
+    climate._decode_schedule("A8", "092B2")
+    assert climate._schedules["monday"] == before
 
 
 @pytest.mark.asyncio

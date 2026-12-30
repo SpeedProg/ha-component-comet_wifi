@@ -20,6 +20,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .codecs import decode_battery, decode_clock, decode_ip, parse_hex
 from .const import (
     TOPIC_AP_SECURITY,
     TOPIC_DEVICE_CLOCK,
@@ -145,7 +146,7 @@ class CometWifiRSSI(CometWifiSensorBase):
             self._native_value = int(payload)
         except ValueError:
             try:
-                val = int(payload, 16)
+                val = parse_hex(payload)
             except ValueError:
                 return False
             if val >= 128:
@@ -181,8 +182,7 @@ class CometWifiBatterySensor(CometWifiSensorBase):
         return self._native_value
 
     def _handle_update(self, payload: str) -> bool:
-        val = int(payload, 16)
-        self._native_value = max(0, min(100, val))
+        self._native_value = decode_battery(payload)
         return True
 
 
@@ -214,7 +214,7 @@ class CometWifiOperatingMode(CometWifiSensorBase):
         self._attr_extra_state_attributes = {"raw_mode_code": "0000"}
 
     def _handle_update(self, payload: str) -> bool:
-        val = int(payload, 16)
+        val = parse_hex(payload)
         known_bits = (
             VAL_MODE_CALIBRATION_BITS | VAL_MODE_KEYLOCK_ACTIVE | VAL_MODE_WINDOW_OPEN
         )
@@ -262,20 +262,8 @@ class CometWifiDeviceClock(CometWifiSensorBase):
         return self._native_value
 
     def _handle_update(self, payload: str) -> bool:
-        if len(payload) != 10:
-            return False
         try:
-            minute = int(payload[0:2], 16)
-            hour = int(payload[2:4], 16)
-            day = int(payload[4:6], 16)
-            month = int(payload[6:8], 16)
-            year = int(payload[8:10], 16) + 2000
-        except ValueError:
-            return False
-        if not (0 <= hour <= 23 and 0 <= minute <= 59):
-            return False
-        try:
-            utc_time = datetime(year, month, day, hour, minute, tzinfo=UTC)
+            utc_time = decode_clock(payload).replace(tzinfo=UTC)
         except ValueError:
             return False
         self._native_value = dt_util.as_local(utc_time)
@@ -307,13 +295,10 @@ class CometWifiLocalIP(CometWifiSensorBase):
         return self._native_value
 
     def _handle_update(self, payload: str) -> bool:
-        if len(payload) < 10:
-            return False
         try:
-            ip_bytes = [int(payload[i : i + 2], 16) for i in range(2, 10, 2)]
+            self._native_value = decode_ip(payload)
         except ValueError:
             return False
-        self._native_value = ".".join(str(b) for b in ip_bytes)
         return True
 
 

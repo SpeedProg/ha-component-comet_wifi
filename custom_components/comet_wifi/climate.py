@@ -1,6 +1,5 @@
 """Support for Eurotronic Comet Wi-Fi Climate entity."""
 
-import importlib
 import logging
 from typing import Any
 
@@ -18,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .codecs import decode_schedule, decode_temperature, parse_hex
 from .const import (
     DAYS_OF_WEEK,
     DEFAULT_TARGET_TEMP,
@@ -33,14 +33,8 @@ from .const import (
     PRESET_NORMAL,
     PRESET_WINDOW_OPEN,
     SCHEDULE_TOPICS,
-    SLOT_DURATION_MINUTES,
-    SLOTS_PER_DAY,
-    SUB_SLOT_MINUTES,
-    SUB_SLOT_SHIFT,
     SYNC_TEMP_MODE,
     TARGET_TEMP_STEP,
-    TEMP_BYTE_SUB_SLOT_MASK,
-    TEMP_BYTE_VALUE_MASK,
     TOPIC_CURRENT_TEMP,
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_OPERATING_MODE,
@@ -67,29 +61,6 @@ from .holiday import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _decode_with_codecs(
-    suffix: str, payload: str
-) -> list[dict[str, str | float | int]] | None:
-    """Decode a schedule via codecs.decode_schedule when importable.
-
-    Use a lazy import so a missing or unloadable codecs module never
-    prevents this platform from loading; return None to signal that the
-    hardened inline decoder should be used instead.
-    """
-    try:
-        module = importlib.import_module(".codecs", __package__)
-    except ImportError, SyntaxError:
-        return None
-    decode = getattr(module, "decode_schedule", None)
-    if not callable(decode):
-        return None
-    try:
-        result = decode(suffix, payload)
-    except AttributeError, TypeError, ValueError:
-        return None
-    return result if isinstance(result, list) else None
 
 
 async def async_setup_entry(
@@ -224,8 +195,7 @@ class CometWifiClimate(ClimateEntity):
         @callback
         def async_target_temp_received(payload_str: str) -> None:
             try:
-                val = int(payload_str, 16)
-                temp = val / 2.0
+                temp = decode_temperature(payload_str)
                 self._target_temp = temp
                 if temp > MIN_TEMP:
                     self._last_active_target_temp = temp
@@ -237,7 +207,7 @@ class CometWifiClimate(ClimateEntity):
         @callback
         def async_current_temp_received(payload_str: str) -> None:
             try:
-                self._current_temp = int(payload_str, 16) / 2.0
+                self._current_temp = parse_hex(payload_str) / 2.0
                 self._has_seen_telemetry = True
                 self.async_write_ha_state()
             except ValueError:
@@ -246,7 +216,7 @@ class CometWifiClimate(ClimateEntity):
         @callback
         def async_operating_mode_received(payload_str: str) -> None:
             try:
-                val = int(payload_str, 16)
+                val = parse_hex(payload_str)
                 known_bits = (
                     VAL_MODE_CALIBRATION_BITS
                     | VAL_MODE_KEYLOCK_ACTIVE
@@ -319,85 +289,12 @@ class CometWifiClimate(ClimateEntity):
             )
 
     def _decode_schedule(self, suffix: str, payload: str) -> None:
-        """Decode daily heating schedules from raw hex payload.
-
-        Delegate to codecs.decode_schedule when that module is importable;
-        otherwise fall back to the hardened inline decoder.
-        """
-        day_index = SCHEDULE_TOPICS.index(suffix)
-        day_name = DAYS_OF_WEEK[day_index]
-        decoded = _decode_with_codecs(suffix, payload)
-        if decoded is not None:
-            self._schedules[day_name] = decoded
-            return
-        self._decode_schedule_inline(day_index, day_name, payload)
-
-    def _decode_schedule_inline(
-        self, day_index: int, day_name: str, payload: str
-    ) -> None:
-        """Decode a daily schedule inline with strict range validation."""
-        # Cap input length: a full day holds at most 9 setpoints (36 chars).
-        hex_data = payload[:40]
-
-        # Split into 2-byte chunk pairs (4 hex characters each)
-        setpoints: list[dict[str, str | float | int]] = []
-        for i in range(0, len(hex_data), 4):
-            chunk = hex_data[i : i + 4]
-            if len(chunk) < 4:
-                continue
-            try:
-                time_byte = int(chunk[0:2], 16)
-                temp_byte = int(chunk[2:4], 16)
-            except ValueError:
-                _LOGGER.error("Failed to parse schedule chunk: %s", chunk)
-                continue
-
-            # Decode Time Byte: slot index encodes day + base 40-min slot.
-            day_offset = day_index * SLOTS_PER_DAY
-            interval = time_byte - day_offset
-            if not 0 <= interval < SLOTS_PER_DAY:
-                _LOGGER.warning(
-                    "Schedule chunk out of range for %s: %s", day_name, chunk
-                )
-                continue
-            base_minutes = interval * SLOT_DURATION_MINUTES
-
-            # Decode Temperature: bits 7:6 carry the 10-min sub-slot offset;
-            # bits 5:0 carry the raw temperature value (celsius * 2).
-            sub_slot = (temp_byte & TEMP_BYTE_SUB_SLOT_MASK) >> SUB_SLOT_SHIFT
-            total_minutes = base_minutes + sub_slot * SUB_SLOT_MINUTES
-            hours = total_minutes // 60
-            mins = total_minutes % 60
-            if not (0 <= hours <= 23 and 0 <= mins <= 59):
-                _LOGGER.warning(
-                    "Schedule chunk time out of range for %s: %s", day_name, chunk
-                )
-                continue
-            time_str = f"{hours:02d}:{mins:02d}"
-
-            temp_val = temp_byte & TEMP_BYTE_VALUE_MASK
-            temp = temp_val / 2.0
-            if not 0.0 <= temp <= 32.0:
-                _LOGGER.warning(
-                    "Schedule chunk temperature out of range for %s: %s",
-                    day_name,
-                    chunk,
-                )
-                continue
-
-            setpoints.append(
-                {
-                    "time": time_str,
-                    "temperature": temp,
-                    "total_minutes": total_minutes,
-                }
-            )
-
-        # Sort by total minutes to ensure correct ordering regardless of encoding order
-        self._schedules[day_name] = sorted(
-            setpoints,
-            key=lambda s: int(s["total_minutes"]),
-        )
+        """Store a decoded daily schedule; keep the previous one if malformed."""
+        day_name = DAYS_OF_WEEK[SCHEDULE_TOPICS.index(suffix)]
+        try:
+            self._schedules[day_name] = decode_schedule(suffix, payload)
+        except ValueError:
+            _LOGGER.error("Invalid schedule payload for %s: %s", day_name, payload)
 
     async def async_set_temperature(self, **kwargs: str | float | bool) -> None:
         """Set new target temperature."""

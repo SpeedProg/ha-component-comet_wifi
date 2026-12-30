@@ -23,6 +23,7 @@ from custom_components.comet_wifi.const import (
     MAX_SCHEDULE_SETPOINTS_PER_DAY,
     SCHEDULE_TOPICS,
 )
+from custom_components.comet_wifi.helpers import decode_holiday_payload
 
 # Near-valid payloads find more than random text; "+-_ " are accepted by int().
 PAYLOADS = st.one_of(
@@ -132,3 +133,18 @@ def test_parse_topic_from_any_text(topic: str) -> None:
     """Parsing never raises and never returns empty parts."""
     if (parts := parse_topic(topic)) is not None:
         assert all(parts)
+
+
+@given(
+    payload=st.one_of(
+        PAYLOADS, st.text(alphabet="0123456789ABCDEF+-_ ", min_size=18, max_size=18)
+    )
+)
+@example(payload="-10101010001010115")
+@example(payload="00010101000101 1-1")
+def test_holiday_from_any_payload(payload: str) -> None:
+    """A decoded holiday never contains negative values."""
+    if (holiday := decode_holiday_payload(payload)) is not None:
+        assert holiday.start_hour >= 0
+        assert holiday.end_hour >= 0
+        assert holiday.target_temperature >= 0

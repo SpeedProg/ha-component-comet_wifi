@@ -29,7 +29,7 @@ _SCHEDULE_MAX_TEMP = 30.0
 _HEX_DIGITS = frozenset(string.hexdigits)
 
 
-def _parse_hex(value: str) -> int:
+def parse_hex(value: str) -> int:
     """Parse hex digits only; int() would also accept signs, spaces and '_'.
 
     Args:
@@ -84,7 +84,7 @@ def decode_temperature(payload: str) -> float:
     if len(cleaned) != 2:
         raise ValueError(f"Invalid temperature payload length: {payload!r}")
     try:
-        val = _parse_hex(cleaned)
+        val = parse_hex(cleaned)
     except ValueError as ex:
         raise ValueError(f"Invalid temperature hex: {payload!r}") from ex
     temp = val / 2.0
@@ -126,8 +126,8 @@ def decode_schedule(suffix: str, payload: str) -> list[dict[str, str | float | i
         if len(chunk) < 4:
             continue
         try:
-            time_byte = _parse_hex(chunk[0:2])
-            temp_byte = _parse_hex(chunk[2:4])
+            time_byte = parse_hex(chunk[0:2])
+            temp_byte = parse_hex(chunk[2:4])
         except ValueError:
             _LOGGER.error("Failed to parse schedule chunk: %s", chunk)
             continue
@@ -235,8 +235,8 @@ def decode_window_config(payload: str) -> tuple[str, int]:
         raise ValueError(f"Invalid window config payload: {payload!r}")
     sens_byte = cleaned[0:2].upper()
     try:
-        _parse_hex(sens_byte)
-        duration_minutes = _parse_hex(cleaned[2:4])
+        parse_hex(sens_byte)
+        duration_minutes = parse_hex(cleaned[2:4])
     except ValueError as ex:
         raise ValueError(f"Invalid window config hex: {payload!r}") from ex
     return (sens_byte, duration_minutes)
@@ -259,7 +259,7 @@ def encode_window_config(sens_byte: str, duration: int) -> str:
     if len(sens) != 2:
         raise ValueError(f"Invalid sensitivity byte: {sens_byte!r}")
     try:
-        _parse_hex(sens)
+        parse_hex(sens)
     except ValueError as ex:
         raise ValueError(f"Invalid sensitivity hex: {sens_byte!r}") from ex
     if not 0 <= duration <= 255:
@@ -283,11 +283,11 @@ def decode_clock(payload: str) -> datetime:
     if len(cleaned) != 10:
         raise ValueError(f"Invalid clock payload length: {payload!r}")
     try:
-        minute = _parse_hex(cleaned[0:2])
-        hour = _parse_hex(cleaned[2:4])
-        day = _parse_hex(cleaned[4:6])
-        month = _parse_hex(cleaned[6:8])
-        year = _parse_hex(cleaned[8:10]) + 2000
+        minute = parse_hex(cleaned[0:2])
+        hour = parse_hex(cleaned[2:4])
+        day = parse_hex(cleaned[4:6])
+        month = parse_hex(cleaned[6:8])
+        year = parse_hex(cleaned[8:10]) + 2000
     except ValueError as ex:
         raise ValueError(f"Invalid clock hex: {payload!r}") from ex
     if not 0 <= hour <= 23:
@@ -314,7 +314,7 @@ def decode_ip(payload: str) -> str:
     if len(cleaned) < 10:
         raise ValueError(f"Invalid IP payload length: {payload!r}")
     try:
-        ip_bytes = [_parse_hex(cleaned[i : i + 2]) for i in range(2, 10, 2)]
+        ip_bytes = [parse_hex(cleaned[i : i + 2]) for i in range(2, 10, 2)]
     except ValueError as ex:
         raise ValueError(f"Invalid IP hex: {payload!r}") from ex
     return ".".join(str(b) for b in ip_bytes)
@@ -336,7 +336,7 @@ def decode_battery(payload: str) -> int:
     if len(cleaned) == 0:
         raise ValueError(f"Invalid battery payload: {payload!r}")
     try:
-        val = _parse_hex(cleaned)
+        val = parse_hex(cleaned)
     except ValueError as ex:
         raise ValueError(f"Invalid battery hex: {payload!r}") from ex
     return max(0, min(100, val))
@@ -351,5 +351,6 @@ __all__ = [
     "decode_window_config",
     "encode_day_schedule",
     "encode_window_config",
+    "parse_hex",
     "parse_topic",
 ]

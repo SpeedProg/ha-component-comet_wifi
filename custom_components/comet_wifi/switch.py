@@ -10,6 +10,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .codecs import parse_hex
 from .const import (
     BIT_LOCK,
     BIT_LOCK_PLUS,
@@ -190,7 +191,7 @@ class CometWifiSwitch(SwitchEntity):
         @callback
         def async_telemetry_received(payload: str) -> None:
             try:
-                val = int(payload, 16)
+                val = parse_hex(payload)
                 is_set = bool(val & self._bitmask)
                 self._is_on = not is_set if self._invert else is_set
                 self._has_seen_telemetry = True
