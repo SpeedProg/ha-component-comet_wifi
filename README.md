@@ -19,7 +19,7 @@ This is a custom Home Assistant integration for the **Eurotronic Comet Wi-Fi** r
 
 ### Home Assistant
 
-Home Assistant 2026.3.0 or newer.
+Home Assistant 2026.5.4 or newer.
 
 ### MQTT Broker
 
