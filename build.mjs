@@ -35,11 +35,15 @@ const bundle = `/**
  */
 
 /* card:start: comet-wifi-card.js */
+(() => {
 ${scheduleCard}
+})();
 /* card:end: comet-wifi-card.js */
 
 /* card:start: comet-wifi-holiday-card.js */
+(() => {
 ${holidayCard}
+})();
 /* card:end: comet-wifi-holiday-card.js */
 `;
 

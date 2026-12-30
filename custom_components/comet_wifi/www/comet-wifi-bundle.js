@@ -4,6 +4,7 @@
  */
 
 /* card:start: comet-wifi-card.js */
+(() => {
 /* XSS hardening: escape helpers for innerHTML/value interpolation. */
 /* eslint-disable no-useless-escape -- `\/` is required to avoid terminating the regex literal */
 function escapeHtml(s) {
@@ -361,23 +362,6 @@ if (!customElements.get("comet-wifi-card")) {
       this._updateSaveButton();
     }
 
-    _renderApplyRow() {
-      const row = this.querySelector("#apply-row");
-      if (!row) {
-        return;
-      }
-      row.querySelectorAll(".day-pill").forEach((pill) => {
-        const day = pill.dataset.day;
-        const checked = this._applyDays.has(day);
-        pill.classList.toggle("active", checked);
-        const cb = pill.querySelector("input[type=checkbox]");
-        if (cb) {
-          cb.checked = checked;
-        }
-      });
-      this._updateSaveButton();
-    }
-
     _bindEvents() {
       this.querySelectorAll(".tab").forEach((tab) => {
         tab.addEventListener("click", (e) => {
@@ -388,13 +372,14 @@ if (!customElements.get("comet-wifi-card")) {
           if (this._dirty && !confirm("Discard unsaved changes?")) {
             return;
           }
-          this.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-          e.currentTarget.classList.add("active");
+          const stateObj = this._hass?.states[this.config.entity];
+          if (stateObj) {
+            this._schedules = this._extractSchedules(stateObj);
+          }
           this._selectedDay = day;
           this._applyDays = new Set([day]);
-          this._clearDirty();
-          this._renderSetpoints();
-          this._renderApplyRow();
+          this._dirty = false;
+          this._render();
         });
       });
 
@@ -539,9 +524,11 @@ if (!customElements.get("comet-wifi-card")) {
   }
 }
 
+})();
 /* card:end: comet-wifi-card.js */
 
 /* card:start: comet-wifi-holiday-card.js */
+(() => {
 /* XSS hardening: escape helpers for innerHTML interpolation. */
 /* eslint-disable no-useless-escape -- `\/` is required to avoid terminating the regex literal */
 function escapeHtml(s) {
@@ -1038,4 +1025,5 @@ if (!customElements.get("comet-wifi-holiday-card")) {
   }
 }
 
+})();
 /* card:end: comet-wifi-holiday-card.js */

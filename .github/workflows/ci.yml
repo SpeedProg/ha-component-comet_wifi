@@ -89,6 +89,8 @@ jobs:
           cache: npm
       - name: Install JS deps (clean)
         run: npm ci
+      - name: Check that the bundle parses as an ES module
+        run: node --input-type=module --check < custom_components/comet_wifi/www/comet-wifi-bundle.js
       - name: Rebuild bundle
         run: node build.mjs
       - name: Check bundle drift
