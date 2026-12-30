@@ -3,7 +3,7 @@ name = "comet-wifi"
 version = "1.0.0"
 description = "Home Assistant custom integration for the Comet WiFi thermostat device"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.14.2"
 license = { text = "Apache-2.0" }
 authors = [
     { name = "Constantin Wenger", email = "constantin.wenger@googlemail.com" }

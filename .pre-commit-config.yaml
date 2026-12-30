@@ -33,6 +33,12 @@ repos:
         language: system
         types_or: [python, pyi]
         require_serial: true
+      - id: validate-ha-json
+        name: validate manifest, versions and translations
+        entry: uv run --frozen python scripts/validate_ha_json.py
+        language: system
+        files: \.json$|^(README\.md|pyproject\.toml|uv\.lock)$
+        pass_filenames: false
       - id: zizmor
         name: zizmor (workflow security)
         entry: uv run --frozen zizmor --offline .github
