@@ -92,6 +92,13 @@ repos:
         language: system
         files: \.(m?js|d\.ts)$|^(jsconfig|package(-lock)?)\.json$
         pass_filenames: false
+      - id: vitest
+        name: vitest (dashboard cards)
+        entry: npm test --silent
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
       - id: prettier
         name: prettier
         entry: npx prettier --check .

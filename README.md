@@ -173,6 +173,9 @@ npm ci
 # Run unit tests with coverage
 uv run pytest
 
+# Run dashboard card tests
+npm test
+
 # Run type checker
 uv run mypy custom_components tests scripts
 

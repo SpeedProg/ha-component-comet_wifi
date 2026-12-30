@@ -83,6 +83,8 @@ jobs:
         run: npx eslint . --max-warnings=0
       - name: Type check (JSDoc)
         run: npm run typecheck
+      - name: Card tests
+        run: npm test
       - name: Prettier check
         run: npx prettier --check .
       - name: Node syntax check

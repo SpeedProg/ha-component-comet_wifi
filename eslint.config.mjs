@@ -29,7 +29,7 @@ export default [
     },
   },
   {
-    files: ["build.mjs", "eslint.config.mjs"],
+    files: ["build.mjs", "eslint.config.mjs", "vitest.config.mjs"],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: "module",
@@ -42,6 +42,22 @@ export default [
       "no-undef": "error",
       eqeqeq: ["error", "always"],
       curly: ["error", "all"],
+      "prefer-const": "error",
+    },
+  },
+  {
+    files: ["tests/js/**/*.js"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "module",
+      globals: {
+        ...globals.browser,
+      },
+    },
+    rules: {
+      eqeqeq: ["error", "always"],
+      curly: ["error", "all"],
+      "no-var": "error",
       "prefer-const": "error",
     },
   },
