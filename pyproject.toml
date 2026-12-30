@@ -237,4 +237,5 @@ dev = [
     "codespell>=2.3",
     "pip-audit>=2.7",
     "zizmor>=1.34",
+    "hypothesis>=6",
 ]
