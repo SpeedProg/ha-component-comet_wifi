@@ -3,7 +3,10 @@
 from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.const import (
+from homeassistant.core import HomeAssistant
+import pytest
+
+from custom_components.comet_wifi.const import (
     DEFAULT_WINDOW_DURATION,
     DOMAIN,
     SENSITIVITY_MIDDLE,
@@ -11,9 +14,10 @@ from comet_wifi.const import (
     SYNC_WINDOW_CONFIG,
     WINDOW_CONFIG_KEY,
 )
-from comet_wifi.number import CometWifiTempOffset, CometWifiWindowDuration
-from homeassistant.core import HomeAssistant
-import pytest
+from custom_components.comet_wifi.number import (
+    CometWifiTempOffset,
+    CometWifiWindowDuration,
+)
 
 
 def init_hass_shared(mac: str) -> MagicMock:
@@ -60,7 +64,8 @@ async def test_temp_offset_set_positive() -> None:
     )
 
     with patch(
-        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        "custom_components.comet_wifi.helpers.mqtt.async_publish",
+        new_callable=AsyncMock,
     ) as mock_publish:
         await offset.async_set_native_value(1.5)
 
@@ -87,7 +92,8 @@ async def test_temp_offset_set_negative() -> None:
     )
 
     with patch(
-        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        "custom_components.comet_wifi.helpers.mqtt.async_publish",
+        new_callable=AsyncMock,
     ) as mock_publish:
         await offset.async_set_native_value(-3.0)
 
@@ -125,7 +131,10 @@ async def test_temp_offset_subscription_callback() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.number.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.number.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await offset.async_added_to_hass()
 
     assert listen_callback is not None
@@ -162,7 +171,10 @@ async def test_window_duration_subscription_callback() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.number.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.number.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await duration.async_added_to_hass()
 
     assert listen_callback is not None
@@ -173,7 +185,8 @@ async def test_window_duration_subscription_callback() -> None:
         assert duration.native_value == 30.0
         # Subsequent write should use cached 0C, not default 08
         with patch(
-            "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+            "custom_components.comet_wifi.helpers.mqtt.async_publish",
+            new_callable=AsyncMock,
         ) as mock_publish:
             await duration.async_set_native_value(45.0)
             mock_publish.assert_any_call(
@@ -198,7 +211,8 @@ async def test_window_duration_set_value() -> None:
     )
 
     with patch(
-        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        "custom_components.comet_wifi.helpers.mqtt.async_publish",
+        new_callable=AsyncMock,
     ) as mock_publish:
         await duration.async_set_native_value(45.0)
 

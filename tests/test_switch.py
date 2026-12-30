@@ -3,11 +3,16 @@
 from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.const import BIT_SCHEDULE, NAMESPACE_VALUE, TOPIC_SETTINGS_MASK
-from comet_wifi.helpers import async_dispatcher_signal
-from comet_wifi.switch import CometWifiSwitch
 from homeassistant.core import HomeAssistant
 import pytest
+
+from custom_components.comet_wifi.const import (
+    BIT_SCHEDULE,
+    NAMESPACE_VALUE,
+    TOPIC_SETTINGS_MASK,
+)
+from custom_components.comet_wifi.helpers import async_dispatcher_signal
+from custom_components.comet_wifi.switch import CometWifiSwitch
 
 
 @pytest.mark.asyncio
@@ -36,7 +41,8 @@ async def test_heating_schedule_switch_turn_on_off() -> None:
 
     # Mock mqtt.async_publish
     with patch(
-        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        "custom_components.comet_wifi.helpers.mqtt.async_publish",
+        new_callable=AsyncMock,
     ) as mock_publish:
         # Happy Path: Turn ON
         await switch.async_turn_on()
@@ -107,7 +113,10 @@ async def test_heating_schedule_switch_state_updates() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.switch.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.switch.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await switch.async_added_to_hass()
 
     assert listen_callback is not None
@@ -152,7 +161,10 @@ async def test_switch_optimistic_update() -> None:
     switch.entity_id = "switch.test_child_lock"
 
     with (
-        patch("comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock),
+        patch(
+            "custom_components.comet_wifi.helpers.mqtt.async_publish",
+            new_callable=AsyncMock,
+        ),
         patch.object(switch, "async_write_ha_state") as mock_write_state,
     ):
         # Happy Path: Turn ON optimistically
@@ -187,7 +199,9 @@ async def test_switch_subscribes_to_v_namespace_signal() -> None:
         off_payload="#0004000000",
     )
 
-    with patch("comet_wifi.switch.async_dispatcher_connect") as mock_connect:
+    with patch(
+        "custom_components.comet_wifi.switch.async_dispatcher_connect"
+    ) as mock_connect:
         await switch.async_added_to_hass()
 
     assert mock_connect.call_count == 1

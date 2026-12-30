@@ -2,14 +2,15 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.config_flow import (
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
+import pytest
+
+from custom_components.comet_wifi.config_flow import (
     CometWifiConfigFlow,
     CometWifiOptionsFlowHandler,
     clean_mac,
 )
-from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
-import pytest
 
 
 def test_clean_mac() -> None:
@@ -37,7 +38,7 @@ async def test_manual_entry_valid() -> None:
     # Step user with no input returns form
     mock_unsub = MagicMock()
     with patch(
-        "comet_wifi.config_flow.mqtt.async_subscribe",
+        "custom_components.comet_wifi.config_flow.mqtt.async_subscribe",
         new_callable=AsyncMock,
         return_value=mock_unsub,
     ):

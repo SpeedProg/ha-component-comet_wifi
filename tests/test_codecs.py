@@ -2,7 +2,10 @@
 
 from datetime import datetime, time
 
-from comet_wifi.codecs import (
+import pytest
+import voluptuous as vol
+
+from custom_components.comet_wifi.codecs import (
     decode_battery,
     decode_clock,
     decode_ip,
@@ -13,8 +16,6 @@ from comet_wifi.codecs import (
     encode_window_config,
     parse_topic,
 )
-import pytest
-import voluptuous as vol
 
 
 def test_parse_topic_valid() -> None:

@@ -2,9 +2,13 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.button import CometWifiClearScheduleButton, CometWifiDeprovisionButton
-from comet_wifi.const import SYNC_MASK_A3, SYNC_SETTINGS
 import pytest
+
+from custom_components.comet_wifi.button import (
+    CometWifiClearScheduleButton,
+    CometWifiDeprovisionButton,
+)
+from custom_components.comet_wifi.const import SYNC_MASK_A3, SYNC_SETTINGS
 
 
 @pytest.mark.asyncio
@@ -33,7 +37,8 @@ async def test_clear_schedule_button_press_publishes_correct_payloads() -> None:
     )
 
     with patch(
-        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        "custom_components.comet_wifi.helpers.mqtt.async_publish",
+        new_callable=AsyncMock,
     ) as mock_publish:
         await button.async_press()
 
@@ -82,7 +87,8 @@ async def test_factory_reset_button_press_publishes_correct_payloads() -> None:
     )
 
     with patch(
-        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        "custom_components.comet_wifi.helpers.mqtt.async_publish",
+        new_callable=AsyncMock,
     ) as mock_publish:
         await button.async_press()
 

@@ -182,7 +182,7 @@ class CometWifiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
     """Handle options flow for Comet Wi-Fi."""
 
     async def async_step_init(
-        self, user_input: dict[str, str] | None = None
+        self, user_input: dict[str, float] | None = None
     ) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:

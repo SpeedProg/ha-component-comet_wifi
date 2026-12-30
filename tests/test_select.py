@@ -3,16 +3,17 @@
 from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.const import (
+from homeassistant.core import HomeAssistant
+import pytest
+
+from custom_components.comet_wifi.const import (
     DEFAULT_WINDOW_DURATION,
     DOMAIN,
     SENSITIVITY_MIDDLE,
     SYNC_WINDOW_CONFIG,
     WINDOW_CONFIG_KEY,
 )
-from comet_wifi.select import CometWifiWindowSensitivity
-from homeassistant.core import HomeAssistant
-import pytest
+from custom_components.comet_wifi.select import CometWifiWindowSensitivity
 
 
 def init_hass_shared(mac: str) -> MagicMock:
@@ -57,7 +58,8 @@ async def test_window_sensitivity_select_option() -> None:
     )
 
     with patch(
-        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        "custom_components.comet_wifi.helpers.mqtt.async_publish",
+        new_callable=AsyncMock,
     ) as mock_publish:
         await sens.async_select_option("insensitive")
 
@@ -85,7 +87,8 @@ async def test_window_sensitivity_select_off() -> None:
     )
 
     with patch(
-        "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+        "custom_components.comet_wifi.helpers.mqtt.async_publish",
+        new_callable=AsyncMock,
     ) as mock_publish:
         await sens.async_select_option("off")
 
@@ -117,7 +120,10 @@ async def test_window_sensitivity_subscription_callback() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.select.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.select.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await sens.async_added_to_hass()
 
     assert listen_callback is not None
@@ -128,7 +134,8 @@ async def test_window_sensitivity_subscription_callback() -> None:
         assert sens.current_option == "insensitive"
         # Subsequent write should use cached duration 45 (0x2D), not default 30
         with patch(
-            "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+            "custom_components.comet_wifi.helpers.mqtt.async_publish",
+            new_callable=AsyncMock,
         ) as mock_publish:
             await sens.async_select_option("very_sensitive")
             # Very Sensitive = 04, duration = 45 = 0x2D

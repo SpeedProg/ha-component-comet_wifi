@@ -48,7 +48,7 @@ jobs:
       - name: Sync dev deps (frozen)
         run: uv sync --frozen --group dev
       - name: Mypy check
-        run: uv run mypy custom_components/comet_wifi
+        run: uv run mypy custom_components tests scripts
 
   pytest:
     runs-on: ubuntu-latest

@@ -174,7 +174,7 @@ npm ci
 uv run pytest
 
 # Run type checker
-uv run mypy custom_components/comet_wifi
+uv run mypy custom_components tests scripts
 
 # Run linters
 uv run ruff check .

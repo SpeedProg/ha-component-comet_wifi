@@ -2,8 +2,12 @@
 
 from unittest.mock import MagicMock
 
-from comet_wifi.const import BROADCAST_MAC, BROADCAST_MQTT_USERNAME, DOMAIN
-from comet_wifi.discovery import (
+from custom_components.comet_wifi.const import (
+    BROADCAST_MAC,
+    BROADCAST_MQTT_USERNAME,
+    DOMAIN,
+)
+from custom_components.comet_wifi.discovery import (
     MAX_DISCOVERED_DEVICES,
     is_broadcast,
     parse_and_register,

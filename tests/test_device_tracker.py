@@ -3,16 +3,17 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.const import (
+from homeassistant.components.device_tracker.const import SourceType
+import pytest
+
+from custom_components.comet_wifi.const import (
     NAMESPACE_SET,
     NAMESPACE_VALUE,
     OFFLINE_TIMEOUT,
     TOPIC_COMM_TEST,
     TOPIC_TARGET_TEMP,
 )
-from comet_wifi.device_tracker import CometWifiDeviceTracker
-from homeassistant.components.device_tracker.const import SourceType
-import pytest
+from custom_components.comet_wifi.device_tracker import CometWifiDeviceTracker
 
 
 @pytest.mark.asyncio
@@ -123,7 +124,10 @@ async def test_device_tracker_check_offline_recent_seen() -> None:
     tracker._last_seen = now
 
     with (
-        patch("comet_wifi.device_tracker.dt_util.utcnow", return_value=now),
+        patch(
+            "custom_components.comet_wifi.device_tracker.dt_util.utcnow",
+            return_value=now,
+        ),
         patch.object(tracker, "async_write_ha_state") as mock_write_state,
     ):
         tracker._check_offline(MagicMock())
@@ -147,7 +151,10 @@ async def test_device_tracker_check_offline_timed_out() -> None:
     tracker._last_seen = now - OFFLINE_TIMEOUT - timedelta(minutes=1)
 
     with (
-        patch("comet_wifi.device_tracker.dt_util.utcnow", return_value=now),
+        patch(
+            "custom_components.comet_wifi.device_tracker.dt_util.utcnow",
+            return_value=now,
+        ),
         patch.object(tracker, "async_write_ha_state") as mock_write_state,
     ):
         tracker._check_offline(MagicMock())
@@ -198,10 +205,12 @@ async def test_device_tracker_subscribes_to_event() -> None:
 
     with (
         patch(
-            "comet_wifi.device_tracker.async_track_time_interval",
+            "custom_components.comet_wifi.device_tracker.async_track_time_interval",
             return_value=lambda: None,
         ),
-        patch("comet_wifi.device_tracker.async_dispatcher_connect") as mock_connect,
+        patch(
+            "custom_components.comet_wifi.device_tracker.async_dispatcher_connect"
+        ) as mock_connect,
     ):
         await tracker.async_added_to_hass()
 

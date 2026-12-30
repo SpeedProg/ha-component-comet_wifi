@@ -3,9 +3,12 @@
 from datetime import date, time
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import comet_wifi
-from comet_wifi.const import DOMAIN
-from comet_wifi.services import (
+import pytest
+import voluptuous as vol
+
+from custom_components import comet_wifi
+from custom_components.comet_wifi.const import DOMAIN
+from custom_components.comet_wifi.services import (
     _async_get_device_info,
     _resolve_device,
     _validate_raw_payload,
@@ -17,8 +20,6 @@ from comet_wifi.services import (
     handle_set_holiday,
     handle_set_schedule,
 )
-import pytest
-import voluptuous as vol
 
 
 def _call(**data: object) -> MagicMock:
@@ -29,7 +30,7 @@ def _call(**data: object) -> MagicMock:
 
 def _patch_device(m_only: bool = True) -> MagicMock:
     mock = MagicMock(return_value=("USER", "001122334455"))
-    patcher = patch("comet_wifi._async_get_device_info", mock)
+    patcher = patch("custom_components.comet_wifi._async_get_device_info", mock)
     patcher.start()
     return mock
 
@@ -72,7 +73,7 @@ def test_async_get_device_info() -> None:
     config_entry.domain = DOMAIN
     config_entry.data = {"mqtt_username": "USER", "mac_address": "MAC"}
     hass.config_entries.async_get_entry.return_value = config_entry
-    with patch("comet_wifi.services.er.async_get") as mock_get:
+    with patch("custom_components.comet_wifi.services.er.async_get") as mock_get:
         mock_get.return_value.async_get.return_value = entry
         assert _async_get_device_info(hass, "climate.test") == ("USER", "MAC")
 
@@ -80,7 +81,7 @@ def test_async_get_device_info() -> None:
 def test_async_get_device_info_unknown() -> None:
     """Unknown entities, missing entries, and foreign domains raise."""
     hass = MagicMock()
-    with patch("comet_wifi.services.er.async_get") as mock_get:
+    with patch("custom_components.comet_wifi.services.er.async_get") as mock_get:
         mock_get.return_value.async_get.return_value = None
         with pytest.raises(vol.Invalid, match="not found"):
             _async_get_device_info(hass, "climate.test")
@@ -120,7 +121,7 @@ def test_resolve_device_import_fallback() -> None:
     saved = comet_wifi._async_get_device_info
     try:
         del comet_wifi._async_get_device_info
-        with patch("comet_wifi.services.er.async_get") as mock_get:
+        with patch("custom_components.comet_wifi.services.er.async_get") as mock_get:
             mock_get.return_value.async_get.return_value = None
             with pytest.raises(vol.Invalid, match="not found"):
                 _resolve_device(hass, "climate.test")
@@ -135,7 +136,8 @@ async def test_handle_set_schedule_single_day() -> None:
     _patch_device()
     try:
         with patch(
-            "comet_wifi.services.async_publish_safe", new_callable=AsyncMock
+            "custom_components.comet_wifi.services.async_publish_safe",
+            new_callable=AsyncMock,
         ) as mock_pub:
             mock_pub.return_value = True
             await handle_set_schedule(
@@ -161,7 +163,8 @@ async def test_handle_set_schedule_multi_day() -> None:
     _patch_device()
     try:
         with patch(
-            "comet_wifi.services.async_publish_safe", new_callable=AsyncMock
+            "custom_components.comet_wifi.services.async_publish_safe",
+            new_callable=AsyncMock,
         ) as mock_pub:
             mock_pub.return_value = True
             await handle_set_schedule(
@@ -223,7 +226,8 @@ async def test_handle_force_refresh() -> None:
     _patch_device()
     try:
         with patch(
-            "comet_wifi.services.async_publish_safe", new_callable=AsyncMock
+            "custom_components.comet_wifi.services.async_publish_safe",
+            new_callable=AsyncMock,
         ) as mock_pub:
             mock_pub.return_value = True
             await handle_force_refresh(hass, _call(entity_id="climate.test"))
@@ -242,7 +246,8 @@ async def test_handle_send_raw() -> None:
     _patch_device()
     try:
         with patch(
-            "comet_wifi.services.async_publish_safe", new_callable=AsyncMock
+            "custom_components.comet_wifi.services.async_publish_safe",
+            new_callable=AsyncMock,
         ) as mock_pub:
             mock_pub.return_value = True
             await handle_send_raw(
@@ -265,7 +270,7 @@ async def test_handle_send_raw_invalid() -> None:
     try:
         with (
             patch(
-                "comet_wifi.services.async_publish_safe",
+                "custom_components.comet_wifi.services.async_publish_safe",
                 new_callable=AsyncMock,
             ) as mock_pub,
             pytest.raises(vol.Invalid),
@@ -275,7 +280,7 @@ async def test_handle_send_raw_invalid() -> None:
             )
         with (
             patch(
-                "comet_wifi.services.async_publish_safe",
+                "custom_components.comet_wifi.services.async_publish_safe",
                 new_callable=AsyncMock,
             ) as mock_pub2,
             pytest.raises(vol.Invalid),
@@ -297,7 +302,7 @@ async def test_handle_holidays() -> None:
     _patch_device()
     try:
         with patch(
-            "comet_wifi.services.async_activate_holiday",
+            "custom_components.comet_wifi.services.async_activate_holiday",
             new_callable=AsyncMock,
         ) as mock_on:
             await handle_set_holiday(
@@ -311,7 +316,8 @@ async def test_handle_holidays() -> None:
             )
             mock_on.assert_awaited_once()
         with patch(
-            "comet_wifi.services.async_clear_holiday", new_callable=AsyncMock
+            "custom_components.comet_wifi.services.async_clear_holiday",
+            new_callable=AsyncMock,
         ) as mock_off:
             await handle_clear_holiday(hass, _call(entity_id="climate.test"))
             mock_off.assert_awaited_once()

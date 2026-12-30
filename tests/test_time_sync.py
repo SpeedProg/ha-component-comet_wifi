@@ -3,15 +3,20 @@
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.const import BROADCAST_TIME_MACS, DEFAULT_MAC_OFFSETS, DOMAIN
-from comet_wifi.time_sync import (
+import pytest
+
+from custom_components.comet_wifi.const import (
+    BROADCAST_TIME_MACS,
+    DEFAULT_MAC_OFFSETS,
+    DOMAIN,
+)
+from custom_components.comet_wifi.time_sync import (
     async_send_time_sync,
     get_offsets,
     merge_offsets,
     register_time_sync,
     unregister_time_sync,
 )
-import pytest
 
 
 def _hass() -> MagicMock:
@@ -48,7 +53,8 @@ async def test_async_send_time_sync_publishes_all() -> None:
     """One publish per broadcast MAC with offset-adjusted payloads."""
     hass = _hass()
     with patch(
-        "comet_wifi.time_sync.async_publish_safe", new_callable=AsyncMock
+        "custom_components.comet_wifi.time_sync.async_publish_safe",
+        new_callable=AsyncMock,
     ) as mock_pub:
         mock_pub.return_value = True
         await async_send_time_sync(hass)
@@ -66,7 +72,8 @@ async def test_async_send_time_sync_bad_offset() -> None:
     hass = _hass()
     hass.data[DOMAIN] = {"mac_offsets": {BROADCAST_TIME_MACS[0]: "bad"}}
     with patch(
-        "comet_wifi.time_sync.async_publish_safe", new_callable=AsyncMock
+        "custom_components.comet_wifi.time_sync.async_publish_safe",
+        new_callable=AsyncMock,
     ) as mock_pub:
         mock_pub.return_value = True
         await async_send_time_sync(hass)
@@ -78,12 +85,14 @@ async def test_async_send_time_sync_failures_logged() -> None:
     """Timeouts and publish errors log without raising."""
     hass = _hass()
     with patch(
-        "comet_wifi.time_sync.async_publish_safe", new_callable=AsyncMock
+        "custom_components.comet_wifi.time_sync.async_publish_safe",
+        new_callable=AsyncMock,
     ) as mock_pub:
         mock_pub.side_effect = [TimeoutError("slow")] + [True] * 10
         await async_send_time_sync(hass)
     with patch(
-        "comet_wifi.time_sync.async_publish_safe", new_callable=AsyncMock
+        "custom_components.comet_wifi.time_sync.async_publish_safe",
+        new_callable=AsyncMock,
     ) as mock_pub:
         mock_pub.side_effect = RuntimeError("boom")
         await async_send_time_sync(hass)
@@ -93,7 +102,7 @@ def test_register_time_sync_registers_tracker() -> None:
     """Registration stores the callback and tracker handle."""
     hass = _hass()
     with patch(
-        "comet_wifi.time_sync.async_track_utc_time_change",
+        "custom_components.comet_wifi.time_sync.async_track_utc_time_change",
         return_value="unsub",
     ) as mock_track:
         register_time_sync(hass)
@@ -106,10 +115,11 @@ def test_register_time_sync_registers_tracker() -> None:
 async def test_register_time_sync_callback_invokes_send() -> None:
     """The stored test callback delegates to the sender."""
     hass = _hass()
-    with patch("comet_wifi.time_sync.async_track_utc_time_change"):
+    with patch("custom_components.comet_wifi.time_sync.async_track_utc_time_change"):
         register_time_sync(hass)
     with patch(
-        "comet_wifi.time_sync.async_send_time_sync", new_callable=AsyncMock
+        "custom_components.comet_wifi.time_sync.async_send_time_sync",
+        new_callable=AsyncMock,
     ) as mock_send:
         await hass.data[DOMAIN]["_time_sync_cb"]()
         await hass.data[DOMAIN]["_time_sync_cb"](datetime(2026, 1, 1))
@@ -121,7 +131,7 @@ def test_register_time_sync_replaces_old_listener() -> None:
     hass = _hass()
     old_unsub = MagicMock()
     hass.data[DOMAIN] = {"_time_sync_unsub": old_unsub}
-    with patch("comet_wifi.time_sync.async_track_utc_time_change"):
+    with patch("custom_components.comet_wifi.time_sync.async_track_utc_time_change"):
         register_time_sync(hass)
     old_unsub.assert_called_once()
 
@@ -131,7 +141,10 @@ def test_register_time_sync_old_listener_failure() -> None:
     hass = _hass()
     old_unsub = MagicMock(side_effect=TypeError("gone"))
     hass.data[DOMAIN] = {"_time_sync_unsub": old_unsub}
-    with patch("comet_wifi.time_sync.async_track_utc_time_change", return_value="new"):
+    with patch(
+        "custom_components.comet_wifi.time_sync.async_track_utc_time_change",
+        return_value="new",
+    ):
         register_time_sync(hass)
     assert hass.data[DOMAIN]["_time_sync_unsub"] == "new"
 
@@ -140,7 +153,7 @@ def test_register_time_sync_tracker_failure() -> None:
     """Tracker registration failure leaves no handle."""
     hass = _hass()
     with patch(
-        "comet_wifi.time_sync.async_track_utc_time_change",
+        "custom_components.comet_wifi.time_sync.async_track_utc_time_change",
         side_effect=ValueError("bad"),
     ):
         register_time_sync(hass)

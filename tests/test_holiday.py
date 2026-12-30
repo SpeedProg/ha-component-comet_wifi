@@ -3,8 +3,11 @@
 from datetime import date, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.climate import CometWifiClimate
-from comet_wifi.const import (
+from homeassistant.components.climate.const import PRESET_AWAY
+import pytest
+
+from custom_components.comet_wifi.climate import CometWifiClimate
+from custom_components.comet_wifi.const import (
     NAMESPACE_SET,
     NAMESPACE_VALUE,
     PAYLOAD_CLEAR_HOLIDAY,
@@ -12,15 +15,13 @@ from comet_wifi.const import (
     TOPIC_HOLIDAY_CONFIG,
     TOPIC_SYNC,
 )
-from comet_wifi.helpers import (
+from custom_components.comet_wifi.helpers import (
     async_dispatcher_signal,
     decode_holiday_payload,
     encode_holiday_payload,
 )
-from comet_wifi.number import CometWifiHolidayTemperature
-from comet_wifi.switch import CometWifiHolidaySwitch
-from homeassistant.components.climate.const import PRESET_AWAY
-import pytest
+from custom_components.comet_wifi.number import CometWifiHolidayTemperature
+from custom_components.comet_wifi.switch import CometWifiHolidaySwitch
 
 
 def test_encode_and_decode_holiday_helpers() -> None:
@@ -75,7 +76,10 @@ async def test_holiday_temperature_entity() -> None:
         callbacks[signal] = target_func
         return MagicMock()
 
-    with patch("comet_wifi.number.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.number.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await num.async_added_to_hass()
 
         signal = async_dispatcher_signal(mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE)
@@ -115,7 +119,10 @@ async def test_holiday_switch_telemetry_and_toggle() -> None:
         callbacks[signal] = target_func
         return MagicMock()
 
-    with patch("comet_wifi.switch.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.switch.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await switch.async_added_to_hass()
 
         signal = async_dispatcher_signal(mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE)
@@ -128,7 +135,8 @@ async def test_holiday_switch_telemetry_and_toggle() -> None:
 
     with (
         patch(
-            "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+            "custom_components.comet_wifi.helpers.mqtt.async_publish",
+            new_callable=AsyncMock,
         ) as mock_pub,
         patch.object(switch, "async_write_ha_state"),
     ):
@@ -177,7 +185,10 @@ async def test_climate_preset_away_integration() -> None:
         callbacks[signal] = target_func
         return MagicMock()
 
-    with patch("comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.climate.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await climate.async_added_to_hass()
 
         signal = async_dispatcher_signal(mac, TOPIC_HOLIDAY_CONFIG, NAMESPACE_VALUE)
@@ -194,7 +205,8 @@ async def test_climate_preset_away_integration() -> None:
 
     with (
         patch(
-            "comet_wifi.helpers.mqtt.async_publish", new_callable=AsyncMock
+            "custom_components.comet_wifi.helpers.mqtt.async_publish",
+            new_callable=AsyncMock,
         ) as mock_pub,
         patch.object(climate, "async_write_ha_state"),
     ):

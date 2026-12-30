@@ -3,7 +3,10 @@
 from collections.abc import Callable
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.sensor import (
+from homeassistant.core import HomeAssistant
+import pytest
+
+from custom_components.comet_wifi.sensor import (
     CometWifiAPSecurity,
     CometWifiBatterySensor,
     CometWifiDeviceClock,
@@ -12,8 +15,6 @@ from comet_wifi.sensor import (
     CometWifiOperatingMode,
     CometWifiWifiMac,
 )
-from homeassistant.core import HomeAssistant
-import pytest
 
 
 @pytest.mark.asyncio
@@ -41,7 +42,10 @@ async def test_operating_mode_sensor_states() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.sensor.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.sensor.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await sensor.async_added_to_hass()
 
     assert listen_callback is not None
@@ -100,7 +104,10 @@ async def test_battery_sensor() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.sensor.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.sensor.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await sensor.async_added_to_hass()
 
     assert listen_callback is not None
@@ -145,7 +152,10 @@ async def test_device_clock_sensor() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.sensor.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.sensor.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await sensor.async_added_to_hass()
 
     assert listen_callback is not None
@@ -185,7 +195,10 @@ async def test_local_ip_sensor() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.sensor.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.sensor.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await sensor.async_added_to_hass()
 
     assert listen_callback is not None
@@ -214,7 +227,10 @@ async def test_firmware_name_sensor() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.sensor.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.sensor.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await sensor.async_added_to_hass()
 
     assert listen_callback is not None
@@ -242,7 +258,10 @@ async def test_wifi_mac_sensor() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.sensor.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.sensor.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await sensor.async_added_to_hass()
 
     assert listen_callback is not None
@@ -270,7 +289,10 @@ async def test_ap_security_sensor() -> None:
         listen_callback = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.sensor.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.sensor.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await sensor.async_added_to_hass()
 
     assert listen_callback is not None

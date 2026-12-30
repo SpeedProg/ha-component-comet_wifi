@@ -101,7 +101,7 @@ async def test_setup_reload_unload(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert entry.state is ConfigEntryState.NOT_LOADED  # type: ignore[comparison-overlap]
 
 
 @pytest.mark.parametrize(

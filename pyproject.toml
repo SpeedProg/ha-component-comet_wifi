@@ -181,10 +181,10 @@ property-decorators = ["propcache.api.cached_property"]
 [tool.pytest.ini_options]
 minversion = "6.0"
 # Baseline coverage is ~92%; the gate at 90 prevents regressions.
-addopts = "--strict-markers --strict-config --cov=comet_wifi --cov-report=term-missing --cov-fail-under=90"
+addopts = "--strict-markers --strict-config --cov=custom_components.comet_wifi --cov-report=term-missing --cov-fail-under=90"
 testpaths = ["tests"]
 asyncio_mode = "auto"
-pythonpath = ["custom_components"]
+pythonpath = ["."]
 
 [tool.coverage.run]
 source = ["custom_components/comet_wifi"]
@@ -200,7 +200,7 @@ exclude_also = [
 ]
 
 [tool.mypy]
-mypy_path = "custom_components"
+mypy_path = "."
 explicit_package_bases = true
 strict = true
 show_error_codes = true
@@ -214,6 +214,14 @@ pretty = true
 module = "tests.*"
 # Tests may use untyped fixtures/mocks; keep strict but allow untyped defs.
 disallow_untyped_defs = false
+# Entity properties change through callbacks between two asserts; mypy narrows
+# them on the first assert and then reports the rest of the test as unreachable.
+warn_unreachable = false
+
+[[tool.mypy.overrides]]
+module = "pytest_homeassistant_custom_component.*"
+# Ships neither stubs nor a py.typed marker.
+ignore_missing_imports = true
 
 [tool.codespell]
 skip = ".venv/*,.mypy_cache/*,.ruff_cache/*,.pytest_cache/*,node_modules/*,*.bundle.js,uv.lock,package-lock.json,.coverage,coverage.xml,.git/*"

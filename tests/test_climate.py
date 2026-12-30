@@ -4,9 +4,12 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi import async_setup
-from comet_wifi.climate import CometWifiClimate
-from comet_wifi.const import (
+from homeassistant.core import HomeAssistant
+import pytest
+
+from custom_components.comet_wifi import async_setup
+from custom_components.comet_wifi.climate import CometWifiClimate
+from custom_components.comet_wifi.const import (
     DOMAIN,
     NAMESPACE_VALUE,
     PRESET_CALIBRATION,
@@ -17,9 +20,7 @@ from comet_wifi.const import (
     TOPIC_OPERATING_MODE,
     TOPIC_TARGET_TEMP,
 )
-from comet_wifi.helpers import async_dispatcher_signal
-from homeassistant.core import HomeAssistant
-import pytest
+from custom_components.comet_wifi.helpers import async_dispatcher_signal
 
 
 @pytest.mark.asyncio
@@ -47,7 +48,10 @@ async def test_climate_dispatcher_listeners_connected() -> None:
         connected_signals.append(signal)
         return MagicMock()
 
-    with patch("comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.climate.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await climate.async_added_to_hass()
 
     # Verify connected signals for target temp, current temp, operating mode, and all 7 schedule topics
@@ -89,7 +93,10 @@ async def test_climate_telemetry_updates_state() -> None:
         callbacks[signal] = callback_func
         return MagicMock()
 
-    with patch("comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.climate.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await climate.async_added_to_hass()
 
     # 1. Target temperature update: 0x2A = 42 -> 21.0C
@@ -158,7 +165,8 @@ async def test_schedule_decoding_weekdays() -> None:
     with patch("homeassistant.helpers.entity_registry.async_get") as mock_er_get:
         mock_er_get.return_value.async_get_entity_id.return_value = None
         with patch(
-            "comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect
+            "custom_components.comet_wifi.climate.async_dispatcher_connect",
+            side_effect=mock_connect,
         ):
             await climate.async_added_to_hass()
 
@@ -219,7 +227,8 @@ async def test_schedule_decoding_weekends() -> None:
     with patch("homeassistant.helpers.entity_registry.async_get") as mock_er_get:
         mock_er_get.return_value.async_get_entity_id.return_value = None
         with patch(
-            "comet_wifi.climate.async_dispatcher_connect", side_effect=mock_connect
+            "custom_components.comet_wifi.climate.async_dispatcher_connect",
+            side_effect=mock_connect,
         ):
             await climate.async_added_to_hass()
 
@@ -279,8 +288,12 @@ async def test_time_sync_broadcast_utc() -> None:
     hass.config_entries.async_entries = MagicMock(return_value=[entry])
 
     with (
-        patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish,
-        patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock),
+        patch(
+            "custom_components.comet_wifi.mqtt.async_publish", new_callable=AsyncMock
+        ) as mock_publish,
+        patch(
+            "custom_components.comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock
+        ),
     ):
         # Perform setup which triggers the initial broadcast task
         await async_setup(hass, {})
@@ -323,8 +336,12 @@ async def test_time_sync_broadcast_utc_12() -> None:
     hass.config_entries.async_entries = MagicMock(return_value=[entry])
 
     with (
-        patch("comet_wifi.mqtt.async_publish", new_callable=AsyncMock) as mock_publish,
-        patch("comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock),
+        patch(
+            "custom_components.comet_wifi.mqtt.async_publish", new_callable=AsyncMock
+        ) as mock_publish,
+        patch(
+            "custom_components.comet_wifi.mqtt.async_subscribe", new_callable=AsyncMock
+        ),
     ):
         await async_setup(hass, {})
 

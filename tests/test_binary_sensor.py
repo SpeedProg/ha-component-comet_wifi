@@ -3,9 +3,10 @@
 from collections.abc import Callable
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.binary_sensor import CometWifiHolidaySensor
 from homeassistant.core import HomeAssistant
 import pytest
+
+from custom_components.comet_wifi.binary_sensor import CometWifiHolidaySensor
 
 
 @pytest.mark.asyncio
@@ -30,7 +31,8 @@ async def test_holiday_sensor() -> None:
         return MagicMock()
 
     with patch(
-        "comet_wifi.binary_sensor.async_dispatcher_connect", side_effect=mock_connect
+        "custom_components.comet_wifi.binary_sensor.async_dispatcher_connect",
+        side_effect=mock_connect,
     ):
         await sensor.async_added_to_hass()
 

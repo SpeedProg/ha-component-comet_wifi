@@ -41,7 +41,7 @@ repos:
         pass_filenames: false
       - id: mypy
         name: mypy
-        entry: uv run --frozen mypy custom_components/comet_wifi
+        entry: uv run --frozen mypy custom_components tests scripts
         language: system
         pass_filenames: false
         always_run: true

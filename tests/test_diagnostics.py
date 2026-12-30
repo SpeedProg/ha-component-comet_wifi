@@ -5,16 +5,21 @@ from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.diagnostics import (
+from homeassistant.core import HomeAssistant
+import pytest
+
+from custom_components.comet_wifi.diagnostics import (
     _integration_version,
     _public_dict,
     _scrub_mapping,
     _shared_section,
     async_get_config_entry_diagnostics,
 )
-from comet_wifi.helpers import redact_mac, redact_topic, redact_username
-from homeassistant.core import HomeAssistant
-import pytest
+from custom_components.comet_wifi.helpers import (
+    redact_mac,
+    redact_topic,
+    redact_username,
+)
 
 MANIFEST_VERSION = json.loads(
     (
@@ -146,7 +151,7 @@ def test_integration_version_reads_manifest() -> None:
 
 def test_integration_version_unreadable() -> None:
     """OSError while reading yields unknown."""
-    with patch("comet_wifi.diagnostics.Path") as mock_path:
+    with patch("custom_components.comet_wifi.diagnostics.Path") as mock_path:
         mock_path.return_value.parent.__truediv__.return_value.read_text.side_effect = (
             OSError("denied")
         )
@@ -155,21 +160,30 @@ def test_integration_version_unreadable() -> None:
 
 def test_integration_version_bad_json() -> None:
     """Invalid JSON yields unknown."""
-    with patch("comet_wifi.diagnostics.json.loads", side_effect=ValueError("bad")):
+    with patch(
+        "custom_components.comet_wifi.diagnostics.json.loads",
+        side_effect=ValueError("bad"),
+    ):
         assert _integration_version() == "unknown"
 
 
 def test_integration_version_non_dict() -> None:
     """Non-dict manifest yields unknown."""
-    with patch("comet_wifi.diagnostics.json.loads", return_value=["not", "a dict"]):
+    with patch(
+        "custom_components.comet_wifi.diagnostics.json.loads",
+        return_value=["not", "a dict"],
+    ):
         assert _integration_version() == "unknown"
 
 
 def test_integration_version_missing_or_bad_version() -> None:
     """Missing or non-string versions yield unknown."""
-    with patch("comet_wifi.diagnostics.json.loads", return_value={}):
+    with patch("custom_components.comet_wifi.diagnostics.json.loads", return_value={}):
         assert _integration_version() == "unknown"
-    with patch("comet_wifi.diagnostics.json.loads", return_value={"version": 123}):
+    with patch(
+        "custom_components.comet_wifi.diagnostics.json.loads",
+        return_value={"version": 123},
+    ):
         assert _integration_version() == "unknown"
 
 
@@ -206,9 +220,9 @@ async def test_diagnostics_full_happy_path() -> None:
     reg_entry = MagicMock()
     reg_entry.domain = "sensor"
     with (
-        patch("comet_wifi.diagnostics.er.async_get") as mock_get,
+        patch("custom_components.comet_wifi.diagnostics.er.async_get") as mock_get,
         patch(
-            "comet_wifi.diagnostics.er.async_entries_for_config_entry",
+            "custom_components.comet_wifi.diagnostics.er.async_entries_for_config_entry",
             return_value=[reg_entry, reg_entry],
         ),
     ):
@@ -248,7 +262,8 @@ async def test_diagnostics_no_registry() -> None:
     hass = MagicMock()
     hass.data = {}
     with patch(
-        "comet_wifi.diagnostics.er.async_get", side_effect=AttributeError("gone")
+        "custom_components.comet_wifi.diagnostics.er.async_get",
+        side_effect=AttributeError("gone"),
     ):
         result = await async_get_config_entry_diagnostics(hass, _make_entry())
     assert result["platform_counts"] == {}
@@ -262,9 +277,9 @@ async def test_diagnostics_registry_entries_fail() -> None:
     hass = MagicMock()
     hass.data = {}
     with (
-        patch("comet_wifi.diagnostics.er.async_get") as mock_get,
+        patch("custom_components.comet_wifi.diagnostics.er.async_get") as mock_get,
         patch(
-            "comet_wifi.diagnostics.er.async_entries_for_config_entry",
+            "custom_components.comet_wifi.diagnostics.er.async_entries_for_config_entry",
             side_effect=LookupError("gone"),
         ),
     ):
@@ -281,9 +296,9 @@ async def test_diagnostics_tracker_states() -> None:
     hass.data = {}
     hass.states.get.return_value = None
     with (
-        patch("comet_wifi.diagnostics.er.async_get") as mock_get,
+        patch("custom_components.comet_wifi.diagnostics.er.async_get") as mock_get,
         patch(
-            "comet_wifi.diagnostics.er.async_entries_for_config_entry",
+            "custom_components.comet_wifi.diagnostics.er.async_entries_for_config_entry",
             return_value=[],
         ),
     ):
@@ -297,9 +312,9 @@ async def test_diagnostics_tracker_states() -> None:
     bad_state.attributes = {"last_seen": 12345}
     hass.states.get.return_value = bad_state
     with (
-        patch("comet_wifi.diagnostics.er.async_get") as mock_get,
+        patch("custom_components.comet_wifi.diagnostics.er.async_get") as mock_get,
         patch(
-            "comet_wifi.diagnostics.er.async_entries_for_config_entry",
+            "custom_components.comet_wifi.diagnostics.er.async_entries_for_config_entry",
             return_value=[],
         ),
     ):
@@ -314,9 +329,9 @@ async def test_diagnostics_non_string_entity_id_and_offsets() -> None:
     hass = MagicMock()
     hass.data = {"comet_wifi": {"mac_offsets": ["not", "a", "dict"]}}
     with (
-        patch("comet_wifi.diagnostics.er.async_get") as mock_get,
+        patch("custom_components.comet_wifi.diagnostics.er.async_get") as mock_get,
         patch(
-            "comet_wifi.diagnostics.er.async_entries_for_config_entry",
+            "custom_components.comet_wifi.diagnostics.er.async_entries_for_config_entry",
             return_value=[],
         ),
     ):
@@ -333,7 +348,10 @@ async def test_diagnostics_broken_hass_data() -> None:
     """hass.data.get raising degrades sections and offsets to empty."""
     hass = MagicMock()
     hass.data.get.side_effect = AttributeError("broken")
-    with patch("comet_wifi.diagnostics.er.async_get", side_effect=TypeError("gone")):
+    with patch(
+        "custom_components.comet_wifi.diagnostics.er.async_get",
+        side_effect=TypeError("gone"),
+    ):
         result = await async_get_config_entry_diagnostics(hass, _make_entry())
     assert result["offsets"] == {}
     assert result["window_config"] == {}

@@ -3,10 +3,15 @@
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from comet_wifi.climate import CometWifiClimate, _decode_with_codecs, async_setup_entry
-from comet_wifi.const import MIN_TEMP, PRESET_NORMAL
 from homeassistant.components.climate.const import PRESET_AWAY, HVACAction, HVACMode
 import pytest
+
+from custom_components.comet_wifi.climate import (
+    CometWifiClimate,
+    _decode_with_codecs,
+    async_setup_entry,
+)
+from custom_components.comet_wifi.const import MIN_TEMP, PRESET_NORMAL
 
 
 def _climate() -> CometWifiClimate:
@@ -86,7 +91,7 @@ def test_extra_state_attributes_no_hass() -> None:
 def test_extra_state_attributes_registry() -> None:
     """Holiday entity resolves from the registry when present."""
     climate = _climate()
-    with patch("comet_wifi.climate.er.async_get") as mock_get:
+    with patch("custom_components.comet_wifi.climate.er.async_get") as mock_get:
         mock_get.return_value.async_get_entity_id.return_value = None
         assert "holiday_entity" not in climate.extra_state_attributes
         mock_get.return_value.async_get_entity_id.return_value = "binary_sensor.x"
@@ -98,19 +103,21 @@ def test_decode_with_codecs_happy_and_passthrough() -> None:
     assert _decode_with_codecs("A8", "092B") == [
         {"time": "06:00", "temperature": 21.5, "total_minutes": 360}
     ]
-    with patch("comet_wifi.codecs.decode_schedule", return_value="not-a-list"):
+    with patch(
+        "custom_components.comet_wifi.codecs.decode_schedule", return_value="not-a-list"
+    ):
         assert _decode_with_codecs("A8", "092B") is None
 
 
 def test_decode_with_codecs_import_failures() -> None:
     """Unloadable codecs fall back to the inline decoder."""
     with patch(
-        "comet_wifi.climate.importlib.import_module",
+        "custom_components.comet_wifi.climate.importlib.import_module",
         side_effect=ImportError("gone"),
     ):
         assert _decode_with_codecs("A8", "092B") is None
     with patch(
-        "comet_wifi.climate.importlib.import_module",
+        "custom_components.comet_wifi.climate.importlib.import_module",
         side_effect=SyntaxError("broken"),
     ):
         assert _decode_with_codecs("A8", "092B") is None
@@ -119,20 +126,27 @@ def test_decode_with_codecs_import_failures() -> None:
 def test_decode_with_codecs_missing_or_raising() -> None:
     """Missing or raising decoders fall back to inline."""
     with patch(
-        "comet_wifi.climate.importlib.import_module",
+        "custom_components.comet_wifi.climate.importlib.import_module",
         return_value=MagicMock(spec=[]),
     ):
         assert _decode_with_codecs("A8", "092B") is None
-    with patch("comet_wifi.codecs.decode_schedule", return_value=None):
+    with patch(
+        "custom_components.comet_wifi.codecs.decode_schedule", return_value=None
+    ):
         assert _decode_with_codecs("A8", "092B") is None
-    with patch("comet_wifi.codecs.decode_schedule", side_effect=ValueError("bad")):
+    with patch(
+        "custom_components.comet_wifi.codecs.decode_schedule",
+        side_effect=ValueError("bad"),
+    ):
         assert _decode_with_codecs("A8", "092B") is None
 
 
 def test_decode_schedule_inline_fallback() -> None:
     """Fallback decodes valid chunks and skips bad ones."""
     climate = _climate()
-    with patch("comet_wifi.climate._decode_with_codecs", return_value=None):
+    with patch(
+        "custom_components.comet_wifi.climate._decode_with_codecs", return_value=None
+    ):
         climate._decode_schedule("A8", "092BZZZZ2E2B09")
     assert climate._schedules["monday"] == [
         {"time": "06:00", "temperature": 21.5, "total_minutes": 360}
@@ -144,7 +158,8 @@ async def test_set_temperature_edges() -> None:
     """Missing, non-numeric, and clamped temps behave."""
     climate = _climate()
     with patch(
-        "comet_wifi.climate.async_publish_safe", new_callable=AsyncMock
+        "custom_components.comet_wifi.climate.async_publish_safe",
+        new_callable=AsyncMock,
     ) as mock_pub:
         await climate.async_set_temperature()
         await climate.async_set_temperature(temperature="bad")
@@ -161,7 +176,8 @@ async def test_set_hvac_mode() -> None:
     """OFF clamps to min; HEAT restores or defaults."""
     climate = _climate()
     with patch(
-        "comet_wifi.climate.async_publish_safe", new_callable=AsyncMock
+        "custom_components.comet_wifi.climate.async_publish_safe",
+        new_callable=AsyncMock,
     ) as mock_pub:
         mock_pub.return_value = True
         await climate.async_set_hvac_mode(HVACMode.OFF)
@@ -178,7 +194,8 @@ async def test_set_preset_calibration_and_unknown() -> None:
     """Calibration publishes; unknown presets warn and return."""
     climate = _climate()
     with patch(
-        "comet_wifi.climate.async_publish_safe", new_callable=AsyncMock
+        "custom_components.comet_wifi.climate.async_publish_safe",
+        new_callable=AsyncMock,
     ) as mock_pub:
         mock_pub.return_value = True
         await climate.async_set_preset_mode("Calibration")
@@ -194,11 +211,12 @@ async def test_set_preset_away_and_clear() -> None:
     with (
         patch.object(climate, "async_write_ha_state"),
         patch(
-            "comet_wifi.climate.resolve_holiday_from_states",
+            "custom_components.comet_wifi.climate.resolve_holiday_from_states",
             return_value=("2026-12-20", "2026-12-27", 18.0),
         ),
         patch(
-            "comet_wifi.climate.async_activate_holiday", new_callable=AsyncMock
+            "custom_components.comet_wifi.climate.async_activate_holiday",
+            new_callable=AsyncMock,
         ) as mock_on,
     ):
         await climate.async_set_preset_mode(PRESET_AWAY)
@@ -207,9 +225,13 @@ async def test_set_preset_away_and_clear() -> None:
     with (
         patch.object(climate, "async_write_ha_state"),
         patch(
-            "comet_wifi.climate.async_clear_holiday", new_callable=AsyncMock
+            "custom_components.comet_wifi.climate.async_clear_holiday",
+            new_callable=AsyncMock,
         ) as mock_off,
-        patch("comet_wifi.climate.async_publish_safe", new_callable=AsyncMock),
+        patch(
+            "custom_components.comet_wifi.climate.async_publish_safe",
+            new_callable=AsyncMock,
+        ),
     ):
         await climate.async_set_preset_mode(PRESET_NORMAL)
         mock_off.assert_awaited_once()

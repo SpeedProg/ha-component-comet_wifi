@@ -3,10 +3,14 @@
 from datetime import date
 from unittest.mock import MagicMock, patch
 
-from comet_wifi.const import NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG
-from comet_wifi.date import CometWifiHolidayEndDate, CometWifiHolidayStartDate
-from comet_wifi.helpers import async_dispatcher_signal
 import pytest
+
+from custom_components.comet_wifi.const import NAMESPACE_VALUE, TOPIC_HOLIDAY_CONFIG
+from custom_components.comet_wifi.date import (
+    CometWifiHolidayEndDate,
+    CometWifiHolidayStartDate,
+)
+from custom_components.comet_wifi.helpers import async_dispatcher_signal
 
 
 @pytest.mark.asyncio
@@ -63,7 +67,10 @@ async def test_holiday_date_telemetry_decoding() -> None:
         callbacks.setdefault(signal, []).append(target_func)
         return MagicMock()
 
-    with patch("comet_wifi.date.async_dispatcher_connect", side_effect=mock_connect):
+    with patch(
+        "custom_components.comet_wifi.date.async_dispatcher_connect",
+        side_effect=mock_connect,
+    ):
         await start_entity.async_added_to_hass()
         await end_entity.async_added_to_hass()
 
