@@ -41,7 +41,7 @@ Upon boot/fresh restart, the thermostat publishes the following message on `S/XX
 
 ## 3. Settings Mask `A3` Unmapped Bits
 
-Topic `A3` controls device flags using a 5-byte command payload `[ON_mask][OFF_mask]000000`.
+Topic `A3` controls device flags using a 5-byte command payload `[ON_mask][OFF_mask][DELETE_mask]0000` (see [known_data.md](known_data.md)).
 
 ### Bit `80` in State byte 2
 

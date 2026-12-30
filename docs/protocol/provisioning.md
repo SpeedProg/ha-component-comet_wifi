@@ -2,6 +2,8 @@
 
 Provisioning sets the MQTT connection data (broker host, port, username, password) and the WLAN SSID/password on the thermostat.
 
+> **Warning:** The payload carries your Wi-Fi password and the MQTT credentials without encryption, and hex encoding does not protect them. Never publish a captured provisioning payload. All values below are made-up placeholders.
+
 ---
 
 ## 1. Network Provisioning (TCP Port 1233)
@@ -109,7 +111,7 @@ Payload: #YY.MM.DD-HH:MM
 Example:
 
 ```
-#30.01.15-08:37
+#26.07.15-08:37
 ```
 
 Additional broadcast sub-IDs exist with different UTC offsets (`000000000001` = UTC+2, `000000000002` = UTC+1, `000000000003` = UTC-11, `000000000004` = UTC-12).
@@ -143,15 +145,15 @@ This triggers the device to publish its telemetry registers (see §2.5). On subs
 
 The device publishes its status registers as they become available:
 
-| Topic  | Register           | Payload Example          | Meaning                            |
-| ------ | ------------------ | ------------------------ | ---------------------------------- |
-| `V/B3` | RSSI               | `#-66`                   | Signal strength in dBm             |
-| `V/A0` | Target Temperature | `#20` → 16.0°C           | Hex value / 2 = °C                 |
-| `V/A3` | Settings Mask      | `#0182`                  | 16-bit bitmask (see known_data.md) |
-| `V/A6` | Battery Level      | `#43` → 67%              | Raw hex = percentage               |
-| `V/B1` | Firmware Name      | Hex-encoded ASCII string | e.g. `Comet WiFi Ver x.y`          |
-| `V/B2` | Firmware Version   | Hex-encoded ASCII string | e.g. `x.y.z.w`                     |
-| `V/BD` | Operating Mode     | `#0000`                  | See §2.6                           |
+| Topic  | Register           | Payload Example          | Meaning                                   |
+| ------ | ------------------ | ------------------------ | ----------------------------------------- |
+| `V/B3` | RSSI               | `#-66`                   | Signal strength in dBm                    |
+| `V/A0` | Target Temperature | `#20` → 16.0°C           | Hex value / 2 = °C                        |
+| `V/A3` | Settings Mask      | `#0182`                  | 16-bit bitmask ([details](known_data.md)) |
+| `V/A6` | Battery Level      | `#43` → 67%              | Raw hex = percentage                      |
+| `V/B1` | Firmware Name      | Hex-encoded ASCII string | e.g. `Comet WiFi Ver x.y`                 |
+| `V/B2` | Firmware Version   | Hex-encoded ASCII string | e.g. `x.y.z.w`                            |
+| `V/BD` | Operating Mode     | `#0000`                  | See §2.6                                  |
 
 ### 2.6 Operating Mode Transitions
 

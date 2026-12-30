@@ -1,6 +1,6 @@
 # Known MQTT Telemetry and Protocol Specifications
 
-This document defines all successfully reverse-engineered MQTT topics, payloads, decoding formulas, and bitwise structures for the Eurotronic Comet Wi-Fi Thermostat.
+This document defines all known MQTT topics, payloads, decoding formulas, and bitwise structures for the Eurotronic Comet Wi-Fi Thermostat.
 
 ---
 
@@ -8,10 +8,10 @@ This document defines all successfully reverse-engineered MQTT topics, payloads,
 
 The thermostat communicates over plain-text MQTT (Port `1883`).
 
-- **Credentials (Example):**
-  - **Default Cloud IP (Example):** `203.0.113.1`
-  - **Username / Account ID:** `ABCD1234`
-  - **Password:** `DEADBEEFCAFEBABE`
+- **Credentials** (all values in these documents are made-up placeholders):
+  - **Username / Account ID:** 8 hex characters, e.g. `ABCD1234`
+  - **Password:** 16 hex characters, e.g. `DEADBEEFCAFEBABE`
+  - Both are sent unencrypted in the MQTT `CONNECT` packet. The username is also part of every topic, so treat captured topics as sensitive.
 - **Topic Format:**
   - **Telemetry/State (Device to Broker):** `02/[Device_ID]/[MAC_Address]/V/[Topic]`
   - **Commands (Broker to Device):** `02/[Device_ID]/[MAC_Address]/S/[Topic]`
@@ -67,7 +67,7 @@ All payloads are hexadecimal or numeric strings prefixed with `#`.
 - **Command Format (`S/A3`):** 5-Byte Hex string: `[ON_mask][OFF_mask][DELETE_mask]0000`
   - **Byte 1:** Mask of flags to turn ON (e.g. `02` for Rotate ON, `01` for Auto Timechange ON, `20` for Schedule Active OFF / Bypass ON)
   - **Byte 2:** Mask of flags to turn OFF (e.g. `02` for Rotate OFF, `01` for Auto Timechange OFF, `20` for Schedule Active ON / Bypass OFF)
-  - **Byte 3:** Mask of flags to delete/clear (e.g. `20` to clear/delete the weekly schedule)
+  - **Byte 3:** Mask of data to delete (`20` clears the weekly schedule, `10` triggers a factory reset, see the warning below)
   - **Bytes 4-5:** Padding (always `0000`)
   - **Note on Auto Timechange mapping:** Although Auto Summer/Winter Timechange is represented as Bit 8 (`0x0100`) in state telemetry, its command mask maps to Bit 0 (`0x01`) in the 1-byte command mask fields.
   - **Examples:**
@@ -82,13 +82,16 @@ All payloads are hexadecimal or numeric strings prefixed with `#`.
     - Delete/Clear Schedule: `#0000200000` (DELETE `20`)
     - Keylock Plus ON: `#0804000000` (ON `08`, OFF `04`)
     - Keylock Plus OFF: `#0008000000` (OFF `08`)
+    - Factory reset: `#0000100000` (DELETE `10`), followed by `#08000000` on `S/AF`
+
+> **Warning:** The factory reset erases the Wi-Fi and MQTT credentials. The thermostat leaves the network, reboots into access point mode and has to be provisioned again (see [provisioning.md](provisioning.md)).
 
 ### 2.5 Device Internal Local Clock (`A4`)
 
 - **Direction:** Read Only
 - **Format:** 5-Byte Hex: `#[Minute][Hour][Day][Month][YearShort]`
-- **Decoding:** Each byte is a direct BCD-like integer. `YearShort = year - 2000`.
-- **Example:** `#15061E06A` = Minute=15, Hour=06, Day=30, Month=06, Year=2026 → `2026-06-30 06:15`
+- **Decoding:** Each byte is a plain hexadecimal integer (not BCD). `YearShort = year - 2000`.
+- **Example:** `#0F061E061A` = Minute=`0F` (15), Hour=`06` (6), Day=`1E` (30), Month=`06` (6), Year=`1A` (26) → `2026-06-30 06:15`
 
 ### 2.6 Window Open / Ventilation Configuration (`A5`)
 
@@ -177,7 +180,7 @@ All payloads are hexadecimal or numeric strings prefixed with `#`.
   - **Query Target Temp & Operating Mode** (`A0` | `BD`): `0x01000000 | 0x00000020` = `#01000020`
   - **Query Settings Mask & Battery** (`A3` | `A6`): `0x08000000 | 0x40000000` = `#48000000` (this is the legacy force refresh command)
   - **Query All Weekly Schedules Mon–Sun** (`A8` through `AE`): `0x00010000 | 0x00020000 | ... | 0x00400000` = `#007F0000`
-  - **Query All Readable Telemetry** (`A0`–`A7`): `0x01 | 0x04 | 0x08 | 0x10 | 0x20 | 0x80` = `#BD000000`
+  - **Query All Basic Registers** (`A0`–`A7`): `0x01 | 0x02 | 0x04 | 0x08 | 0x10 | 0x20 | 0x40 | 0x80` (first byte) = `#FF000000`
   - **Query Absolutely Everything**:
     - `#FFFFFFFC`: Precise active mask representing all supported hardware registers (excluding nonexistent `B8` and `B9`).
     - `#FFFFFFFF`: Full 32-bit bitmask querying the entire address space. Both commands behave identically in practice.
@@ -187,9 +190,43 @@ All payloads are hexadecimal or numeric strings prefixed with `#`.
 - **Direction:** Read/Write
 - **Format:** 9-Byte Hex compound string: `#[StartHour][StartDay][StartMonth][StartYear][EndHour][EndDay][EndMonth][EndYear][TempByte]`
 - **Examples:**
-  - Set Holiday from 1 January 12:00 to 15 January 00:00 at 10.5°C: `#0C0101000F010015`
+  - Set Holiday from 1 January 2026 12:00 to 15 January 2026 00:00 at 10.5°C: `#0C01011A000F011A15`
   - Delete/Clear Holiday: `#FFFFFFFFFFFFFFFFFF` (9 bytes of `FF`)
-- **Note:** The current implementation always encodes `00` (midnight) for both start and end hours.
+- **Note:** This integration always encodes `00` (midnight) for both start and end hours.
+
+### 2.12 Account ID (`B0`)
+
+- **Direction:** Read Only
+- **Format:** ASCII string: `U` followed by 12 digits
+- **Example:** `#U000000000000` (the only value observed so far)
+
+### 2.13 Firmware Name (`B1`) and Version (`B2`)
+
+- **Direction:** Read Only
+- **Format:** Hex-encoded ASCII string
+- **Examples:**
+  - `B1`: `#436F6D65742057696669205665722E20362E31` → `Comet Wifi Ver. 6.1`
+  - `B2`: `#322E372E312E30` → `2.7.1.0`
+
+### 2.14 Local IP Address (`B6`)
+
+- **Direction:** Read Only
+- **Format:** 10-Byte Hex. Bytes 2–5 are the IPv4 address, one byte per octet.
+- **Example:** `#10C000020F0142190101` → `C0.00.02.0F` = `192.0.2.15`
+- **Note:** The first byte (`10`) and the last five bytes (`0142190101`) are not decoded yet.
+
+### 2.15 Wi-Fi MAC Address (`BA`)
+
+- **Direction:** Read Only
+- **Format:** ASCII string with colons, lower case
+- **Example:** `#00:11:22:33:44:55`
+- **Note:** The observed value differs from the MAC address in the topic path. It may be the BSSID of the access point the thermostat is connected to, but this is unconfirmed. Do not publish it: a BSSID can reveal a location.
+
+### 2.16 Wi-Fi AP Security (`BF`)
+
+- **Direction:** Read Only
+- **Format:** Hex-encoded ASCII string with the capability flags of the access point
+- **Example:** `#5B575041322D50534B2D43434D505D5B4553535D` → `[WPA2-PSK-CCMP][ESS]`
 
 ---
 
@@ -204,6 +241,7 @@ The week is split into 7 daily topics.
 Payloads consist of concatenated 2-byte setpoint pairs: `[Time Byte][Temp Byte]`.
 
 - **All Days (Mon - Sun):** 9 setpoints maximum (18 bytes / 36 hex characters)
+- **Empty Day:** a bare `#` without setpoints
 
 ### 3.2 Time Byte Formula
 
@@ -232,14 +270,15 @@ _Where Monday = 0, Tuesday = 1, Wednesday = 2, Thursday = 3, Friday = 4, Saturda
 
 ## 4. Time Synchronization Broadcast
 
-Because the hijacked device cannot reach Eurotronic's cloud server, the broker must periodically broadcast the current time.
+Because the redirected device cannot reach Eurotronic's cloud server, the broker must periodically broadcast the current time.
 
 - **Topic:** `02/FFFFFFFF/000000000004/T/B7`
 - **Format:** `#YY.MM.DD-HH:MM`
 - **Timezone / Offset:** The official server broadcasts time in the **UTC-12** timezone.
-- **Example:** At 14:03 German local time (CEST, UTC+2 / 12:03 UTC), the official server publishes `#30.01.15-00:03` (14 hours behind German time / 12 hours behind UTC).
+- **Example:** At 14:03 German local time (CEST, UTC+2 / 12:03 UTC), the official server publishes `#26.07.15-00:03` (14 hours behind German time / 12 hours behind UTC).
+
   Four broadcast sub-IDs exist, each carrying the same time in a different UTC offset:
-  - `000000000001` — UTC+2 (e.g. `#30.01.15-22:37`)
-  - `000000000002` — UTC+1 (e.g. `#30.01.15-21:37`)
-  - `000000000003` — UTC-11 (e.g. `#30.01.15-09:37`)
-  - `000000000004` — UTC-12 (e.g. `#30.01.15-08:37`)
+  - `000000000001` — UTC+2 (e.g. `#26.07.15-22:37`)
+  - `000000000002` — UTC+1 (e.g. `#26.07.15-21:37`)
+  - `000000000003` — UTC-11 (e.g. `#26.07.15-09:37`)
+  - `000000000004` — UTC-12 (e.g. `#26.07.15-08:37`)
