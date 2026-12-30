@@ -33,6 +33,12 @@ repos:
         language: system
         types_or: [python, pyi]
         require_serial: true
+      - id: zizmor
+        name: zizmor (workflow security)
+        entry: uv run --frozen zizmor --offline .github
+        language: system
+        files: ^\.github/
+        pass_filenames: false
       - id: mypy
         name: mypy
         entry: uv run --frozen mypy custom_components/comet_wifi
