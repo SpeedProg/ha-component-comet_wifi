@@ -81,6 +81,8 @@ jobs:
         run: npm ci
       - name: ESLint
         run: npx eslint . --max-warnings=0
+      - name: Type check (JSDoc)
+        run: npm run typecheck
       - name: Prettier check
         run: npx prettier --check .
       - name: Node syntax check

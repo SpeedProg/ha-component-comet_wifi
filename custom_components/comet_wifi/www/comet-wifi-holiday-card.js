@@ -40,6 +40,7 @@ if (!customElements.get("comet-wifi-holiday-card-editor")) {
       this.render();
     }
 
+    /** @param {Hass} hass */
     set hass(hass) {
       this._hass = hass;
       if (this._form) {
@@ -119,6 +120,7 @@ if (!customElements.get("comet-wifi-holiday-card")) {
       this.config = config || {};
     }
 
+    /** @param {Hass} hass */
     set hass(hass) {
       this._hass = hass;
 
@@ -323,10 +325,13 @@ if (!customElements.get("comet-wifi-holiday-card")) {
         this._clearHoliday(),
       );
 
-      this.querySelector("#temp-slider").addEventListener("input", (e) => {
-        this._temperature = parseFloat(e.target.value);
-        this.querySelector("#temp-value").textContent = `${this._temperature.toFixed(1)} °C`;
-      });
+      this.querySelector("#temp-slider").addEventListener(
+        "input",
+        (/** @type {ControlEvent} */ e) => {
+          this._temperature = parseFloat(e.target.value);
+          this.querySelector("#temp-value").textContent = `${this._temperature.toFixed(1)} °C`;
+        },
+      );
     }
 
     _updateState(holidayState) {
@@ -363,7 +368,7 @@ if (!customElements.get("comet-wifi-holiday-card")) {
     }
 
     _showStatus(message, isError, isSuccess) {
-      const statusText = this.querySelector("#status-text");
+      const statusText = /** @type {HTMLElement} */ (this.querySelector("#status-text"));
       statusText.innerText = message;
       statusText.className = "status-message";
 
@@ -389,8 +394,8 @@ if (!customElements.get("comet-wifi-holiday-card")) {
       this._saving = true;
       this._setButtonsDisabled(true);
 
-      const startDate = this.querySelector("#start-date").value;
-      const endDate = this.querySelector("#end-date").value;
+      const startDate = /** @type {HTMLInputElement} */ (this.querySelector("#start-date")).value;
+      const endDate = /** @type {HTMLInputElement} */ (this.querySelector("#end-date")).value;
 
       if (!startDate || !endDate) {
         this._showStatus("Please select both start and end dates.", true);
@@ -425,8 +430,8 @@ if (!customElements.get("comet-wifi-holiday-card")) {
     }
 
     _setButtonsDisabled(disabled) {
-      const setBtn = this.querySelector("#btn-set-holiday");
-      const clearBtn = this.querySelector("#btn-clear-holiday");
+      const setBtn = /** @type {HTMLButtonElement} */ (this.querySelector("#btn-set-holiday"));
+      const clearBtn = /** @type {HTMLButtonElement} */ (this.querySelector("#btn-clear-holiday"));
       if (setBtn) {
         setBtn.disabled = disabled;
       }

@@ -80,6 +80,12 @@ repos:
         types: [file]
         pass_filenames: false
         always_run: true
+      - id: typecheck
+        name: typecheck (JSDoc)
+        entry: npm run --silent typecheck
+        language: system
+        files: \.(m?js|d\.ts)$|^(jsconfig|package(-lock)?)\.json$
+        pass_filenames: false
       - id: prettier
         name: prettier
         entry: npx prettier --check .

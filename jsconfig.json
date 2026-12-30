@@ -7,9 +7,12 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": false,
     "noEmit": true,
-    "allowJs": true
+    "allowJs": true,
+    "maxNodeModuleJsDepth": 0,
+    "types": ["node"]
   },
   "include": [
+    "types/*.d.ts",
     "custom_components/comet_wifi/www/comet-wifi-card.js",
     "custom_components/comet_wifi/www/comet-wifi-holiday-card.js",
     "build.mjs",

@@ -9,18 +9,21 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "lint": "npm run lint:js && npm run format:check",
+    "lint": "npm run lint:js && npm run typecheck && npm run format:check",
     "lint:js": "eslint . --max-warnings=0 && node --check custom_components/comet_wifi/www/comet-wifi-card.js && node --check custom_components/comet_wifi/www/comet-wifi-holiday-card.js && node --check build.mjs",
     "lint:js:fix": "eslint . --fix",
+    "typecheck": "tsc -p jsconfig.json",
     "format:check": "prettier --check .",
     "format:write": "prettier --write .",
     "markdownlint": "markdownlint-cli2 \"**/*.md\" --config .markdownlint.yaml"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "markdownlint-cli2": "^0.25.0",
-    "prettier": "^3.10.3"
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
   }
 }
