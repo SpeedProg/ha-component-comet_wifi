@@ -195,7 +195,6 @@ jobs:
   pip-audit:
     # Advisory only: HA transitive deps (aiohttp, HA itself) routinely have
     # upstream vulns; don't block merges, just surface the report.
-    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -210,11 +209,12 @@ jobs:
       - name: Sync dev deps (frozen)
         run: uv sync --frozen --group dev
       - name: pip-audit (advisory)
+        # On the step, because Forgejo ignores it on the job.
+        continue-on-error: true
         run: uv run pip-audit
 
   npm-audit:
     # Advisory only: all JS packages are dev tools, nothing is shipped to users.
-    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -224,4 +224,6 @@ jobs:
         with:
           node-version: "24"
       - name: npm audit (advisory)
+        # On the step, because Forgejo ignores it on the job.
+        continue-on-error: true
         run: npm audit --audit-level=high
