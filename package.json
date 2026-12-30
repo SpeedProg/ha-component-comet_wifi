@@ -5,7 +5,7 @@
   "description": "Lovelace cards bundle for Eurotronic Comet Wi-Fi integration",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18"
   },
   "scripts": {
     "build": "node build.mjs",
@@ -17,10 +17,10 @@
     "markdownlint": "markdownlint-cli2 \"**/*.md\" --config .markdownlint.yaml"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.0",
-    "eslint": "^9.39.0",
-    "globals": "^17.4.0",
-    "markdownlint-cli2": "^0.18.1",
-    "prettier": "^3.7.4"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "markdownlint-cli2": "^0.25.0",
+    "prettier": "^3.10.3"
   }
 }
