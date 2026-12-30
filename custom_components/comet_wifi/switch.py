@@ -209,7 +209,7 @@ class CometWifiSwitch(SwitchEntity):
             )
         )
 
-    async def async_turn_on(self, **kwargs: str | float | bool) -> None:
+    async def async_turn_on(self, **kwargs: str | float | bool) -> None:  # noqa: ARG002
         """Turn the switch on."""
         original = self._is_on
         self._is_on = True
@@ -248,7 +248,7 @@ class CometWifiSwitch(SwitchEntity):
             retain=False,
         )
 
-    async def async_turn_off(self, **kwargs: str | float | bool) -> None:
+    async def async_turn_off(self, **kwargs: str | float | bool) -> None:  # noqa: ARG002
         """Turn the switch off."""
         original = self._is_on
         self._is_on = False
@@ -355,7 +355,7 @@ class CometWifiHolidaySwitch(SwitchEntity):
             )
         )
 
-    async def async_turn_on(self, **kwargs: object) -> None:
+    async def async_turn_on(self, **kwargs: object) -> None:  # noqa: ARG002
         """Turn on holiday mode with configured or default dates and temperature."""
         start_date, end_date, target_temp = resolve_holiday_from_states(
             self.hass, self._mac
@@ -373,7 +373,7 @@ class CometWifiHolidaySwitch(SwitchEntity):
         self._is_on = True
         self.async_write_ha_state()
 
-    async def async_turn_off(self, **kwargs: object) -> None:
+    async def async_turn_off(self, **kwargs: object) -> None:  # noqa: ARG002
         """Turn off (clear) holiday mode."""
         _LOGGER.debug("Turning OFF holiday mode for %s", redact_mac(self._mac))
         await async_clear_holiday(self.hass, self._mqtt_username, self._mac)

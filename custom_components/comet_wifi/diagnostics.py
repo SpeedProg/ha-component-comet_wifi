@@ -29,7 +29,7 @@ def _scrub_mapping(data: Mapping[str, Any]) -> dict[str, Any]:
     return scrubbed
 
 
-def _public_dict(value: Any) -> dict[str, Any]:
+def _public_dict(value: object) -> dict[str, Any]:
     """Return a JSON-safe copy of a shared-state dict without private keys."""
     if not isinstance(value, dict):
         return {"value": str(value)}

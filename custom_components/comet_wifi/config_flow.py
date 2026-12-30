@@ -172,7 +172,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(
-        config_entry: config_entries.ConfigEntry,
+        config_entry: config_entries.ConfigEntry,  # noqa: ARG004
     ) -> CometWifiOptionsFlowHandler:
         """Create the options flow."""
         return CometWifiOptionsFlowHandler()

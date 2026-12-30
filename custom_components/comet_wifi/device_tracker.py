@@ -177,7 +177,7 @@ class CometWifiDeviceTracker(TrackerEntity):
         self.async_write_ha_state()
 
     @callback
-    def _check_offline(self, now: datetime) -> None:
+    def _check_offline(self, _now: datetime) -> None:
         """Check if the device has timed out and gone offline."""
         if not self._last_seen:
             if self._is_online:

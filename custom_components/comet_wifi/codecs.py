@@ -275,7 +275,8 @@ def decode_clock(payload: str) -> datetime:
         raise ValueError(f"Clock hour out of range: {hour}")
     if not 0 <= minute <= 59:
         raise ValueError(f"Clock minute out of range: {minute}")
-    return datetime(year, month, day, hour, minute)
+    # The payload carries no zone, so the result is naive on purpose.
+    return datetime(year, month, day, hour, minute)  # noqa: DTZ001
 
 
 def decode_ip(payload: str) -> str:

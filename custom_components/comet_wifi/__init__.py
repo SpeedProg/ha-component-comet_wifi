@@ -139,7 +139,7 @@ async def _read_manifest_version() -> str:
         return "1.0.0"
 
 
-async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa: ARG001
     """Set up the Eurotronic Comet Wi-Fi component."""
     hass.data.setdefault(DOMAIN, {})
 
@@ -367,7 +367,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return unload_ok
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:  # noqa: ARG001
     """Migrate an existing config entry to a newer schema version.
 
     Increment ConfigFlow.VERSION when the data schema changes.

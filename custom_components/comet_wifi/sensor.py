@@ -275,10 +275,10 @@ class CometWifiDeviceClock(CometWifiSensorBase):
         if not (0 <= hour <= 23 and 0 <= minute <= 59):
             return False
         try:
-            naive = datetime(year, month, day, hour, minute)
+            utc_time = datetime(year, month, day, hour, minute, tzinfo=UTC)
         except ValueError:
             return False
-        self._native_value = dt_util.as_local(naive.replace(tzinfo=UTC))
+        self._native_value = dt_util.as_local(utc_time)
         return True
 
 

@@ -34,7 +34,9 @@ docstring-code-line-length = 88
 
 [tool.ruff.lint]
 select = [
-    "A001",
+    "A",
+    "ANN",
+    "ARG",
     "ASYNC",
     "B",
     "BLE",
@@ -42,9 +44,7 @@ select = [
     "C901",
     "COM818",
     "D",
-    "DTZ003",
-    "DTZ004",
-    "DTZ011",
+    "DTZ",
     "E",
     "EM",
     "EXE",
@@ -59,10 +59,7 @@ select = [
     "ISC",
     "ICN001",
     "LOG",
-    "N804",
-    "N805",
-    "N806",
-    "N815",
+    "N",
     "PERF",
     "PGH",
     "PIE",
@@ -167,7 +164,8 @@ split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
 "custom_components/comet_wifi/*" = ["TID252"]
-"tests/**" = ["T201", "T20", "SLF001", "S101"]
+# Test doubles mirror real signatures, so unused and loosely typed arguments are normal.
+"tests/**" = ["T201", "T20", "SLF001", "S101", "ANN401", "ARG001", "DTZ001"]
 "tests/test_*.py" = ["PLR2004", "PLR0913"]
 "scripts/**" = ["T201", "T20", "INP001", "S101"]
 

@@ -1,7 +1,7 @@
 """Centralized holiday-mode helpers for Comet Wi-Fi."""
 
 from contextlib import suppress
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 import logging
 
 from homeassistant.core import HomeAssistant
@@ -59,7 +59,7 @@ def resolve_holiday_from_states(
         and state.state not in ("unknown", "unavailable")
     ):
         with suppress(ValueError, TypeError):
-            start_date = datetime.strptime(state.state, "%Y-%m-%d").date()
+            start_date = date.fromisoformat(state.state)
 
     if (
         end_eid
@@ -68,7 +68,7 @@ def resolve_holiday_from_states(
         and state.state not in ("unknown", "unavailable")
     ):
         with suppress(ValueError, TypeError):
-            end_date = datetime.strptime(state.state, "%Y-%m-%d").date()
+            end_date = date.fromisoformat(state.state)
 
     if (
         temp_eid
