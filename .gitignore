@@ -9,6 +9,13 @@ provision_script.py
 deploy.sh
 .coverage
 coverage.xml
+# Captures, logs and secrets (device traffic contains credentials)
+*.pcap
+*.pcapng
+*.log
+.env
+.env.*
+captures/
 # Node / JS
 node_modules/
 .eslintcache

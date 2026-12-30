@@ -1,0 +1,40 @@
+# Secret scanning. Extends the gitleaks defaults with Comet Wi-Fi specifics:
+# captured MQTT traffic contains the account ID, MAC and password in clear text.
+# Only the documented placeholder values are allowed in this repository.
+title = "comet-wifi"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "comet-device-topic"
+description = "MQTT topic of a real thermostat (account ID and MAC)"
+regex = '''02/([0-9A-Fa-f]{8}/[0-9A-Fa-f]{12})/[SVT]/'''
+secretGroup = 1
+
+[[rules.allowlists]]
+description = "Broadcast topics and documented placeholders"
+regexes = [
+  '''^FFFFFFFF/00000000000[0-4]$''',
+  '''^(ABCD1234|A1B2C3D4|12345678|FFFFFFFF)/(001122334455|AABBCCDDEEFF)$''',
+]
+
+[[rules]]
+id = "comet-mqtt-password"
+description = "Thermostat MQTT password (16 hex characters)"
+regex = '''(?i)(?:pass(?:word)?\W{1,10}|-P\s*["']?)([0-9A-F]{16})\b'''
+secretGroup = 1
+
+[[rules.allowlists]]
+description = "Documented placeholder"
+regexes = ['''^DEADBEEFCAFEBABE$''']
+
+[[rules]]
+id = "mac-address"
+description = "MAC address or BSSID"
+regex = '''\b((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2})\b'''
+secretGroup = 1
+
+[[rules.allowlists]]
+description = "Documented placeholder"
+regexes = ['''^00[:-]11[:-]22[:-]33[:-]44[:-]55$''']
