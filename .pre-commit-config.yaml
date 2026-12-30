@@ -1,5 +1,6 @@
 # pre-commit — local gates mirror CI. Run `pre-commit install` + `pre-commit install --hook-type pre-push`.
-# Python hooks use isolated envs; JS hooks use the repo's node_modules via local hooks.
+# Ruff, mypy and pytest run through uv so their versions always match uv.lock.
+# JS hooks use the repo's node_modules via local hooks.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
@@ -17,13 +18,35 @@ repos:
       - id: name-tests-test
         args: [--pytest-test-first]
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.14.9
+  # Local Python hooks — require uv, reuse the locked dev environment.
+  - repo: local
     hooks:
       - id: ruff-check
-        args: [--output-format=concise]
+        name: ruff check
+        entry: uv run --frozen ruff check --force-exclude --output-format=concise
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
       - id: ruff-format
-        args: [--check]
+        name: ruff format
+        entry: uv run --frozen ruff format --force-exclude --check
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: mypy
+        name: mypy
+        entry: uv run --frozen mypy custom_components/comet_wifi
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: pytest
+        name: pytest (with coverage gate)
+        entry: uv run --frozen pytest -q
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
 
   - repo: https://github.com/codespell-project/codespell
     rev: v2.4.3

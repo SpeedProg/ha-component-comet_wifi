@@ -177,8 +177,15 @@ uv run pytest
 uv run mypy custom_components/comet_wifi
 
 # Run linters
-uv run ruff check custom_components tests
+uv run ruff check .
+uv run ruff format --check .
 npm run lint
+```
+
+The same checks run as Git hooks. Install them once with:
+
+```bash
+uvx pre-commit install --hook-type pre-commit --hook-type pre-push
 ```
 
 ### Rebuilding Lovelace Cards Bundle

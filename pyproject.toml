@@ -91,17 +91,11 @@ select = [
 ]
 
 ignore = [
-    "ASYNC109",
-    "ASYNC110",
-    "ASYNC240",
-    "B008",
-    "B019",
     "D202",
     "D203",
     "D213",
     "D406",
     "D407",
-    "D417",
     "E501",
     # EM101/EM102 + TRY003 need coordinated fix (assign msg var first,
     # then `raise ... from`). Deferred to avoid 40+ file churn; enforce later.
@@ -110,33 +104,17 @@ ignore = [
     # FBT001/FBT002 would require keyword-only bool flags refactor.
     "FBT001",
     "FBT002",
-    "PLC1901",
-    "PLR0911",
-    "PLR0912",
     "PLR0913",
     "PLR0915",
     "PLR2004",
-    "PLW0108",
-    "PLW1641",
     "PLW2901",
-    "PT011",
     "PT018",
-    "RUF001",
     "RUF012",
-    "RUF015",
-    "RUF043",
-    "SIM102",
-    "SIM103",
-    "SIM108",
-    "SIM115",
-    "TC001",
     "TC002",
     "TC003",
     "TC006",
     "TRY003",
     "TRY400",
-    "UP047",
-    "UP049",
     "W191",
     "E111",
     "E114",
@@ -146,8 +124,6 @@ ignore = [
     "Q",
     "COM812",
     "COM819",
-    "PLE0605",
-    "FURB116",
 ]
 
 [tool.ruff.lint.flake8-import-conventions.extend-aliases]
@@ -196,7 +172,7 @@ split-on-trailing-comma = false
 "scripts/**" = ["T201", "T20", "INP001", "S101"]
 
 [tool.ruff.lint.mccabe]
-max-complexity = 25
+max-complexity = 15
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -204,8 +180,8 @@ property-decorators = ["propcache.api.cached_property"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-# Baseline coverage is ~69%; gate at 65 to prevent regression, raise toward 80 as diagnostics/discovery/holiday gain tests.
-addopts = "--strict-markers --strict-config --cov=comet_wifi --cov-report=term-missing --cov-fail-under=65"
+# Baseline coverage is ~92%; the gate at 90 prevents regressions.
+addopts = "--strict-markers --strict-config --cov=comet_wifi --cov-report=term-missing --cov-fail-under=90"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 pythonpath = ["custom_components"]
