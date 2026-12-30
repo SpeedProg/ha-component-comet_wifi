@@ -34,7 +34,7 @@ Upon boot/fresh restart, the thermostat publishes the following message on `S/XX
 
 - Unlike other payloads which use hexadecimal or numeric encoding, this is a plain-text ASCII payload.
 - It is published to the `S/` (Set) namespace, suggesting the device is announcing its presence online or initiating a connection test.
-- The broker (integration) **reflects** `#COMM-TEST` back to the device at QoS 2 (mimicking the official cloud server behavior) and schedules a `SYNC_ALL` refresh 5 seconds later to populate all telemetry.
+- The device receives the message back from the broker, because it is subscribed to `S/#`. The integration additionally sends `#COMM-TEST` at QoS 2 and schedules a `SYNC_ALL` refresh 5 seconds later to populate all telemetry.
 - The device also publishes `#COMM-LOSS` on the same topic to signal a communication loss. The integration uses this payload to mark the device offline immediately.
 
 ---

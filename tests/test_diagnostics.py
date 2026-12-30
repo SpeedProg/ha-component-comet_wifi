@@ -1,6 +1,7 @@
 """Tests for the Eurotronic Comet Wi-Fi diagnostics support."""
 
 import json
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
@@ -14,6 +15,12 @@ from comet_wifi.diagnostics import (
 from comet_wifi.helpers import redact_mac, redact_topic, redact_username
 from homeassistant.core import HomeAssistant
 import pytest
+
+MANIFEST_VERSION = json.loads(
+    (
+        Path(__file__).parent.parent / "custom_components/comet_wifi/manifest.json"
+    ).read_text(encoding="utf-8")
+)["version"]
 
 
 def test_redact_username_keeps_prefix() -> None:
@@ -134,7 +141,7 @@ def test_shared_section_returns_public_view() -> None:
 
 def test_integration_version_reads_manifest() -> None:
     """Happy path returns the manifest version."""
-    assert _integration_version() == "1.0.0"
+    assert _integration_version() == MANIFEST_VERSION
 
 
 def test_integration_version_unreadable() -> None:
@@ -222,7 +229,7 @@ async def test_diagnostics_full_happy_path() -> None:
         "device_tracker.test",
     ):
         assert private not in dumped
-    assert result["version"] == "1.0.0"
+    assert result["version"] == MANIFEST_VERSION
     assert result["options"]["mqtt_password"] == "***REDACTED***"  # noqa: S105
     assert result["options"]["offset_000000000001"] == 2.0
     assert result["offsets"] == {"000000000001": 2.0}

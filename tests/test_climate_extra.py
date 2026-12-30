@@ -203,8 +203,9 @@ async def test_set_preset_away_and_clear() -> None:
     ):
         await climate.async_set_preset_mode(PRESET_AWAY)
         mock_on.assert_awaited_once()
-        assert climate._preset_mode == PRESET_AWAY
+        assert climate.preset_mode == PRESET_AWAY
     with (
+        patch.object(climate, "async_write_ha_state"),
         patch(
             "comet_wifi.climate.async_clear_holiday", new_callable=AsyncMock
         ) as mock_off,

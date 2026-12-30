@@ -6,6 +6,7 @@
         "title": "Configure Eurotronic Comet Wi-Fi",
         "description": "Select a detected thermostat or choose manual entry to configure it.",
         "data": {
+          "discovered_device": "Detected thermostat",
           "mqtt_username": "MQTT Username (e.g. 12345678)",
           "mac_address": "MAC Address (e.g. 00:11:22:33:44:55)",
           "name": "Device Name"
@@ -26,7 +27,7 @@
     "step": {
       "init": {
         "title": "Configure Comet Wi-Fi Options",
-        "description": "Set the UTC offset for each time broadcast topic (supports fractional hours for any timezone).",
+        "description": "Set the UTC offset for each time broadcast topic (supports fractional hours for any timezone). The offsets apply to all thermostats.",
         "data": {
           "offset_000000000001": "Topic 01 UTC offset (e.g. 2.0 for CEST)",
           "offset_000000000002": "Topic 02 UTC offset (e.g. 1.0 for BST)",

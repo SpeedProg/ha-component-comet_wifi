@@ -98,7 +98,7 @@ def _patch_entry_username(hass: HomeAssistant, mac: str, mqtt_username: str) -> 
         ):
             _LOGGER.warning(
                 "Device with MAC ending %s re-provisioned; updating stored "
-                "MQTT username (reload required)",
+                "MQTT username and reloading",
                 mac[-4:],
             )
             try:
@@ -106,6 +106,7 @@ def _patch_entry_username(hass: HomeAssistant, mac: str, mqtt_username: str) -> 
                     entry,
                     data={**entry.data, "mqtt_username": mqtt_username},
                 )
+                hass.config_entries.async_schedule_reload(entry.entry_id)
             except (AttributeError, ValueError, TypeError) as ex:
                 _LOGGER.debug("Failed to patch entry username: %s", ex)
             break

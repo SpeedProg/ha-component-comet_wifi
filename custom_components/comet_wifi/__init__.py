@@ -162,6 +162,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     def async_handle_discovery_message(msg: ReceiveMessage) -> None:
         """Handle wildcard discovery message."""
         _LOGGER.debug("Discovery message received")
+        if msg.retain:
+            # May stem from a username used before re-provisioning.
+            return
         parse_and_register(hass, msg.topic)
 
     await mqtt.async_subscribe(

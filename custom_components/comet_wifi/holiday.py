@@ -1,11 +1,12 @@
 """Centralized holiday-mode helpers for Comet Wi-Fi."""
 
 from contextlib import suppress
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 import logging
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .const import (
     DEFAULT_HOLIDAY_DAYS,
@@ -37,7 +38,7 @@ def resolve_holiday_from_states(
         Tuple of ``(start_date, end_date, temperature)`` with defaults
         of today, today+7 days, and 15.0C when helpers are missing.
     """
-    now_date = datetime.now(UTC).date()
+    now_date = dt_util.now().date()
     start_date = now_date
     end_date = now_date + timedelta(days=DEFAULT_HOLIDAY_DAYS)
     target_temp = DEFAULT_HOLIDAY_TEMP

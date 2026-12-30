@@ -21,11 +21,13 @@ from .const import (
     DISCOVERY_TOPIC_WILDCARD,
     DOMAIN,
 )
+from .time_sync import get_offsets
 
 _LOGGER = logging.getLogger(__name__)
 
 MAC_REGEX = re.compile(r"^([0-9A-Fa-f]{2}[:-]?){5}([0-9A-Fa-f]{2})$")
 MQTT_USERNAME_REGEX = re.compile(r"^[0-9A-Fa-f]{8}$")
+MANUAL_DEVICE = "manual"
 
 
 def clean_mac(mac: str) -> str:
@@ -41,6 +43,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Initialize the config flow."""
         self._discovered: dict[str, str] = {}  # mac → mqtt_username
+        self._default_device = MANUAL_DEVICE
 
     async def async_step_mqtt(
         self, discovery_info: MqttServiceInfo
@@ -60,6 +63,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
 
         self._discovered.setdefault(mac_clean, mqtt_username)
+        self._default_device = f"{mqtt_username}|{mac_clean}"
         return await self.async_step_user()
 
     async def async_step_user(
@@ -98,7 +102,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         else:
             # Check if user selected a discovered device
             selected_device = user_input.get("discovered_device")
-            if selected_device and selected_device != "manual":
+            if selected_device and selected_device != MANUAL_DEVICE:
                 # Split selected_device (format: "MQTT_USERNAME|MAC")
                 try:
                     dev_id, mac_addr = selected_device.split("|")
@@ -108,7 +112,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     user_input["mqtt_username"] = dev_id
                     user_input["mac_address"] = mac_addr
 
-            mqtt_username = user_input.get("mqtt_username", "").strip().upper()
+            mqtt_username = user_input.get("mqtt_username", "").strip()
             mac_address = user_input.get("mac_address", "").strip()
             mac_clean = clean_mac(mac_address)
             formatted_mac = ":".join(mac_clean[i : i + 2] for i in range(0, 12, 2))
@@ -123,7 +127,8 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["mac_address"] = "invalid_mac"
 
             if not errors:
-                await self.async_set_unique_id(mac_clean)
+                # A pending discovery of the same device must not block the user.
+                await self.async_set_unique_id(mac_clean, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
 
                 return self.async_create_entry(
@@ -144,11 +149,10 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 f"{dev_id}|{mac}": f"Comet WiFi {dev_id} (MAC: {mac})"
                 for mac, dev_id in self._discovered.items()
             }
-            options["manual"] = "Configure manually"
-            default_opt = "manual"
-            schema_dict[vol.Optional("discovered_device", default=default_opt)] = (
-                vol.In(options)
-            )
+            options[MANUAL_DEVICE] = "Configure manually"
+            schema_dict[
+                vol.Optional("discovered_device", default=self._default_device)
+            ] = vol.In(options)
 
         # Always add the manual fields (optional if dropdown used, otherwise required)
         schema_dict.update(
@@ -174,7 +178,7 @@ class CometWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return CometWifiOptionsFlowHandler()
 
 
-class CometWifiOptionsFlowHandler(config_entries.OptionsFlow):
+class CometWifiOptionsFlowHandler(config_entries.OptionsFlowWithReload):
     """Handle options flow for Comet Wi-Fi."""
 
     async def async_step_init(
@@ -182,12 +186,23 @@ class CometWifiOptionsFlowHandler(config_entries.OptionsFlow):
     ) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:
+            # The time broadcast is shared by all thermostats, so keep every
+            # entry on the same offsets.
+            for entry in self.hass.config_entries.async_entries(DOMAIN):
+                if entry.entry_id != self.config_entry.entry_id:
+                    self.hass.config_entries.async_update_entry(
+                        entry, options={**entry.options, **user_input}
+                    )
             return self.async_create_entry(title="", data=user_input)
+
+        current = get_offsets(self.hass)
 
         schema: dict[vol.Marker, object] = {}
         for mac in BROADCAST_TIME_MACS:
             default_val = float(
-                self.config_entry.options.get(f"offset_{mac}", DEFAULT_MAC_OFFSETS[mac])
+                self.config_entry.options.get(
+                    f"offset_{mac}", current.get(mac, DEFAULT_MAC_OFFSETS[mac])
+                )
             )
             schema[vol.Optional(f"offset_{mac}", default=default_val)] = vol.All(
                 vol.Coerce(float), vol.Range(min=-12.0, max=14.0)

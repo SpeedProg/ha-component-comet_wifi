@@ -141,11 +141,12 @@ class CometWifiClimate(ClimateEntity):
         self._current_temp: float | None = None
         self._target_temp: float | None = None
         self._last_active_target_temp: float = DEFAULT_TARGET_TEMP
+        # Operating mode (BD) and holiday (A7) are independent registers.
         self._preset_mode: str = PRESET_NORMAL
+        self._holiday_active = False
         self._schedules: dict[str, list[dict[str, str | float | int]]] = {
             day: [] for day in DAYS_OF_WEEK
         }
-        self._holiday_entity_id: str | None = None
         self._has_seen_telemetry = False
 
         self._attr_unique_id = f"{mac}_climate"
@@ -186,8 +187,8 @@ class CometWifiClimate(ClimateEntity):
 
     @property
     def preset_mode(self) -> str | None:
-        """Return the current preset mode."""
-        return self._preset_mode
+        """Return the current preset mode; an active holiday takes precedence."""
+        return PRESET_AWAY if self._holiday_active else self._preset_mode
 
     @property
     def available(self) -> bool:
@@ -209,17 +210,12 @@ class CometWifiClimate(ClimateEntity):
         for day in DAYS_OF_WEEK:
             attrs[f"schedule_{day}"] = self._schedules[day]
 
-        if not self._holiday_entity_id and self.hass:
-            registry = er.async_get(self.hass)
-            target_uid = f"{self._mac}_holiday"
-            entity_id = registry.async_get_entity_id(
-                "binary_sensor", DOMAIN, target_uid
+        if self.hass:
+            entity_id = er.async_get(self.hass).async_get_entity_id(
+                "binary_sensor", DOMAIN, f"{self._mac}_holiday_sensor"
             )
             if entity_id:
-                self._holiday_entity_id = entity_id
-
-        if self._holiday_entity_id:
-            attrs["holiday_entity"] = self._holiday_entity_id
+                attrs["holiday_entity"] = entity_id
         return attrs
 
     async def async_added_to_hass(self) -> None:
@@ -294,10 +290,7 @@ class CometWifiClimate(ClimateEntity):
 
         @callback
         def async_holiday_config_received(payload_str: str) -> None:
-            if decode_holiday_payload(payload_str) is not None:
-                self._preset_mode = PRESET_AWAY
-            elif self._preset_mode == PRESET_AWAY:
-                self._preset_mode = PRESET_NORMAL
+            self._holiday_active = decode_holiday_payload(payload_str) is not None
             self.async_write_ha_state()
 
         self.async_on_remove(
@@ -477,12 +470,14 @@ class CometWifiClimate(ClimateEntity):
                 end_date,
                 target_temp,
             )
-            self._preset_mode = PRESET_AWAY
+            self._holiday_active = True
             self.async_write_ha_state()
             return
 
-        if self._preset_mode == PRESET_AWAY:
+        if self._holiday_active:
             await async_clear_holiday(self.hass, self._mqtt_username, self._mac)
+            self._holiday_active = False
+            self.async_write_ha_state()
 
         if preset_mode == PRESET_NORMAL:
             payload = PAYLOAD_PRESET_NORMAL

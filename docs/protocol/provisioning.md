@@ -90,7 +90,7 @@ Payload: #COMM-LOSS
 
 Published when the device detects it has lost connectivity to the broker.
 
-In all cases, the server reflects the payload back to the device at QoS 2 on the same topic.
+In all cases, the device receives the payload back at QoS 2 on the same topic. A standard broker already does this, because the device is subscribed to `S/#` (see §2.1). Whether the official server sends an additional copy is unknown.
 
 ### 2.3 Time Sync Subscription
 

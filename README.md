@@ -96,15 +96,16 @@ name: Living Room Schedule
 
 ```yaml
 type: custom:comet-wifi-holiday-card
-entity: climate.comet_wifi_00_11_22_33_44_55
-name: Vacation Setback
+climate_entity: climate.comet_wifi_00_11_22_33_44_55
 ```
 
 ## Configuration Options
 
 You can configure UTC time offsets for each broadcast MAC via **Settings > Devices & Services > Comet Wi-Fi > Configure**:
 
-- `000000000001`, `000000000002`, `000000000003`, `000000000004`: Specify hours offset from UTC (e.g. `+1.0` or `+2.0` depending on Daylight Saving Time) to ensure the device's LCD clock matches your exact local time.
+- `000000000001` to `000000000004`: hours offset from UTC for each time topic. The defaults match the official server (+2, +1, -11 and -12).
+- According to the [protocol documentation](docs/protocol/known_data.md), the thermostat listens to `000000000004`. If its clock is wrong, change that offset by the number of hours it is off.
+- The offsets apply to all thermostats and take effect as soon as you save. They are fixed and do not follow daylight saving time.
 
 ## Troubleshooting
 
@@ -112,8 +113,8 @@ You can configure UTC time offsets for each broadcast MAC via **Settings > Devic
   - Verify that DNS redirection for `mqtt.eurotronic.io` points to Home Assistant.
   - Verify that the broker accepts the thermostat's MQTT username and password (see [Broker Security](#broker-security)).
   - Check Home Assistant logs for `Discovered Eurotronic Comet WiFi`.
-- **COMM-TEST reflection / connection retry loop:**
-  - Ensure your MQTT broker supports **QoS 2**. The thermostat requires `#COMM-TEST` to be echoed back at QoS 2 upon boot.
+- **Connection retry loop:**
+  - Ensure your MQTT broker supports **QoS 2** and lets the thermostat both publish and read `S/XX`. The thermostat expects its `#COMM-TEST` message back at QoS 2 after boot.
 - **Entities show `unavailable`:**
   - Call the `comet_wifi.force_refresh` service for the entity to query all status registers (`SYNC_ALL`).
 

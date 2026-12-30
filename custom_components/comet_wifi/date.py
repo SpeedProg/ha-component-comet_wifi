@@ -5,6 +5,7 @@ import logging
 
 from homeassistant.components.date import DateEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -39,6 +40,7 @@ class CometWifiHolidayStartDate(DateEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "holiday_start_date"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:calendar-start"
 
     def __init__(
@@ -102,6 +104,7 @@ class CometWifiHolidayEndDate(DateEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "holiday_end_date"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:calendar-end"
 
     def __init__(

@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 INTEGRATION = ROOT / "custom_components" / "comet_wifi"
@@ -23,8 +24,15 @@ def main() -> int:
     if manifest["domain"] != "comet_wifi":
         print("manifest domain mismatch", file=sys.stderr)
         return 1
-    if manifest["version"] != "1.0.0":
-        print("manifest version mismatch", file=sys.stderr)
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    versions = {
+        manifest["version"],
+        package["version"],
+        project["project"]["version"],
+    }
+    if len(versions) != 1:
+        print(f"version mismatch: {sorted(versions)}", file=sys.stderr)
         return 1
     print("manifest OK")
 

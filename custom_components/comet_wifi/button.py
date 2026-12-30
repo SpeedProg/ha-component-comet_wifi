@@ -4,6 +4,7 @@ import logging
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -61,6 +62,7 @@ class CometWifiClearScheduleButton(ButtonEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "clear_schedule"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:calendar-remove"
 
     def __init__(
@@ -131,6 +133,7 @@ class CometWifiDeprovisionButton(ButtonEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "factory_reset"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:factory"
     # Flags this button as destructive so UIs can render an extra
     # confirmation affordance. HA Button has no PRESS_CONFIRM mechanism,

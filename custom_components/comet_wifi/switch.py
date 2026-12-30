@@ -4,6 +4,7 @@ import logging
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -159,6 +160,7 @@ class CometWifiSwitch(SwitchEntity):
         self._invert = invert
 
         self._attr_translation_key = key
+        self._attr_entity_category = EntityCategory.CONFIG
         self._is_on: bool | None = None
         self._has_seen_telemetry = False
 
@@ -293,6 +295,7 @@ class CometWifiHolidaySwitch(SwitchEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "holiday"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_icon = "mdi:calendar-heart"
 
     def __init__(

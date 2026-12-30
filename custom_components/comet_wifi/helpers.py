@@ -279,7 +279,8 @@ async def async_publish_safe(
             "MQTT publish failed%s on %s: %s",
             f" ({description})" if description else "",
             redact_topic(topic),
-            ex,
+            # The exception text contains the unredacted topic.
+            type(ex).__name__,
         )
         return False
     else:

@@ -5,7 +5,7 @@ import logging
 
 from homeassistant.components.number import NumberEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -88,6 +88,7 @@ class CometWifiTempOffset(NumberEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "temp_offset"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min_value = MIN_TEMP_OFFSET
     _attr_native_max_value = MAX_TEMP_OFFSET
     _attr_native_step = STEP_TEMP_OFFSET
@@ -205,6 +206,7 @@ class CometWifiWindowDuration(NumberEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "window_duration"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min_value = MIN_WINDOW_DURATION
     _attr_native_max_value = MAX_WINDOW_DURATION
     _attr_native_step = STEP_WINDOW_DURATION
@@ -335,6 +337,7 @@ class CometWifiHolidayTemperature(NumberEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "holiday_temperature"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min_value = MIN_TEMP
     _attr_native_max_value = MAX_TEMP
     _attr_native_step = 0.5
